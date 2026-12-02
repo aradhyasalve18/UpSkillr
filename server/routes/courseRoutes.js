@@ -11,7 +11,7 @@ const {
   deleteCourse,
 } = require("../controllers/courseController");
 
-const { protect, authorize } = require("../middleware/authMiddleware");
+const { protect, optionalProtect, authorize } = require("../middleware/authMiddleware");
 const validate = require("../middleware/validate");
 const {
   listCoursesRules,
@@ -74,6 +74,6 @@ router.delete(
 // ── Public slug route (must be last) ─────────────────────────────────────
 
 // GET /api/courses/:slug
-router.get("/:slug", getCourseBySlug);
+router.get("/:slug", optionalProtect, getCourseBySlug);
 
 module.exports = router;

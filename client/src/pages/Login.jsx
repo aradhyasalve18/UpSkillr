@@ -4,26 +4,50 @@ import { GraduationCap, BookOpen, PenSquare } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 
+function getDefaultRouteForRole(role) {
+  if (role === "instructor") return "/instructor";
+  if (role === "admin") return "/admin";
+  return "/dashboard";
+}
+
+function getApiErrorMessage(err, fallback) {
+  return (
+    err?.response?.data?.message ||
+    err?.response?.data?.errors?.[0]?.message ||
+    fallback
+  );
+}
+
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [role, setRole] = useState("learner");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!email || !password) {
+    if (!email.trim() || !password) {
       setError("Enter both an email and a password to continue.");
       return;
     }
-    const displayName = name || email.split("@")[0].replace(/[._]/g, " ");
-    login(titleCase(displayName), role);
-    const redirectTo = location.state?.from || (role === "instructor" ? "/instructor" : role === "admin" ? "/admin" : "/dashboard");
-    navigate(redirectTo, { replace: true });
+
+    setError("");
+    setSubmitting(true);
+    try {
+      const authenticatedUser = await login(email.trim(), password);
+      const requiredRole = location.state?.requiredRole;
+      const canUseFrom =
+        location.state?.from && (!requiredRole || requiredRole === authenticatedUser.role);
+      const redirectTo = canUseFrom ? location.state.from : getDefaultRouteForRole(authenticatedUser.role);
+      navigate(redirectTo, { replace: true });
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Unable to log in. Please check your credentials."));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -39,16 +63,13 @@ export default function Login() {
         <h1 className="font-display text-2xl font-medium text-ink">Welcome back</h1>
         <p className="mt-1 text-sm text-ink-soft">Log in to pick up your courses where you left off.</p>
 
-        {location.state?.enforceRole ? (
+        {location.state?.enforceRole && (
           <div className="mt-5 rounded bg-canvas p-3 text-center text-sm font-medium text-brand-500">
-            Signing in as Learner
+            Log in with your Learner account to enrol
           </div>
-        ) : (
-          <RoleToggle role={role} setRole={setRole} />
         )}
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          <Field label="Full name" value={name} onChange={setName} placeholder="Kira Sharma" type="text" />
           <Field label="Email" value={email} onChange={setEmail} placeholder="you@example.com" type="email" required />
           <Field label="Password" value={password} onChange={setPassword} placeholder="••••••••" type="password" required />
 
@@ -56,9 +77,10 @@ export default function Login() {
 
           <button
             type="submit"
-            className="w-full rounded bg-brand-500 py-2.5 text-sm font-medium text-white transition hover:bg-brand-900"
+            disabled={submitting}
+            className="w-full rounded bg-brand-500 py-2.5 text-sm font-medium text-white transition hover:bg-brand-900 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Log in as {role === "instructor" ? "Instructor" : role === "admin" ? "Admin" : "Learner"}
+            {submitting ? "Logging in..." : "Log in"}
           </button>
         </form>
 
@@ -69,17 +91,13 @@ export default function Login() {
           </Link>
         </p>
       </div>
-
-      <p className="mt-6 text-center text-xs text-ink-soft">
-        Prototype build — any email/password combination signs you in as the selected role.
-      </p>
     </div>
   );
 }
 
 export function RoleToggle({ role, setRole }) {
   return (
-    <div className="mt-5 grid grid-cols-3 gap-2 rounded bg-canvas p-1">
+    <div className="mt-5 grid grid-cols-2 gap-2 rounded bg-canvas p-1">
       <button
         type="button"
         onClick={() => setRole("learner")}
@@ -97,15 +115,6 @@ export function RoleToggle({ role, setRole }) {
         }`}
       >
         <PenSquare size={14} /> Instructor
-      </button>
-      <button
-        type="button"
-        onClick={() => setRole("admin")}
-        className={`flex items-center justify-center gap-1.5 rounded-md py-2 text-sm font-medium transition ${
-          role === "admin" ? "bg-surface text-brand-500 shadow-sm" : "text-ink-soft hover:text-ink"
-        }`}
-      >
-        <BookOpen size={14} /> Admin
       </button>
     </div>
   );
@@ -125,8 +134,4 @@ export function Field({ label, value, onChange, type = "text", placeholder, requ
       />
     </label>
   );
-}
-
-function titleCase(s) {
-  return s.replace(/\w\S*/g, (t) => t[0].toUpperCase() + t.slice(1));
 }

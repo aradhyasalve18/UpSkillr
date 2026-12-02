@@ -1,3 +1,18 @@
-// db.js — Owner: Developer 1 (Backend Core & Auth Lead)
-// MongoDB connection via Mongoose, using process.env.MONGO_URI.
-// TODO: implement connectDB(), call once from server.js on boot.
+const mongoose = require("mongoose");
+
+/**
+ * Connect to MongoDB using process.env.MONGO_URI.
+ * Called once during server boot.
+ */
+async function connectDB() {
+  const uri = process.env.MONGO_URI;
+  if (!uri) {
+    throw new Error("MONGO_URI is not defined in environment variables");
+  }
+
+  const conn = await mongoose.connect(uri);
+  console.log(`MongoDB connected: ${conn.connection.host}`);
+  return conn;
+}
+
+module.exports = connectDB;

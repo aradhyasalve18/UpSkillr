@@ -4,11 +4,25 @@ import { ShieldAlert } from "lucide-react";
 
 
 export default function ProtectedRoute({ role, children }) {
-  const { user } = useAuth();
+  const { user, authLoading } = useAuth();
   const location = useLocation();
 
+  if (authLoading) {
+    return (
+      <div className="mx-auto flex max-w-lg items-center justify-center px-5 py-24 text-sm text-ink-soft">
+        Verifying session...
+      </div>
+    );
+  }
+
   if (!user) {
-    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+    return (
+      <Navigate
+        to="/login"
+        state={{ from: `${location.pathname}${location.search}`, requiredRole: role }}
+        replace
+      />
+    );
   }
 
   if (role && user.role !== role) {

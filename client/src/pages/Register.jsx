@@ -5,19 +5,37 @@ import { useAuth } from "../context/AuthContext";
 import { RoleToggle, Field } from "./Login";
 
 
+function getDefaultRouteForRole(role) {
+  if (role === "instructor") return "/instructor";
+  if (role === "admin") return "/admin";
+  return "/dashboard";
+}
+
+function getApiErrorMessage(err, fallback) {
+  return (
+    err?.response?.data?.message ||
+    err?.response?.data?.errors?.[0]?.message ||
+    fallback
+  );
+}
+
 export default function Register() {
-  const { login } = useAuth();
+  const { register } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [role, setRole] = useState("learner");
+  const enforcedRole = location.state?.enforceRole === "learner" ? "learner" : null;
+  const [role, setRole] = useState(enforcedRole || "learner");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e) => {
+  const selectedRole = enforcedRole || role;
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!name || !email || !password) {
+    if (!name.trim() || !email.trim() || !password) {
       setError("Fill in your name, email, and a password to create an account.");
       return;
     }
@@ -25,9 +43,26 @@ export default function Register() {
       setError("Use a password with at least 8 characters.");
       return;
     }
-    login(name, role);
-    const redirectTo = location.state?.from || (role === "instructor" ? "/instructor" : role === "admin" ? "/admin" : "/dashboard");
-    navigate(redirectTo, { replace: true });
+
+    setError("");
+    setSubmitting(true);
+    try {
+      const authenticatedUser = await register({
+        name: name.trim(),
+        email: email.trim(),
+        password,
+        role: selectedRole,
+      });
+      const requiredRole = location.state?.requiredRole;
+      const canUseFrom =
+        location.state?.from && (!requiredRole || requiredRole === authenticatedUser.role);
+      const redirectTo = canUseFrom ? location.state.from : getDefaultRouteForRole(authenticatedUser.role);
+      navigate(redirectTo, { replace: true });
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Unable to create account. Please try again."));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -63,7 +98,7 @@ export default function Register() {
           <h1 className="font-display text-2xl font-medium text-ink">Create your account</h1>
           <p className="mt-1 text-sm text-ink-soft">Choose how you'll use UpSkillr — you can teach and learn with separate accounts.</p>
 
-          {location.state?.enforceRole ? (
+          {enforcedRole ? (
             <div className="mt-5 rounded bg-canvas p-3 text-center text-sm font-medium text-brand-500">
               Registering as Learner
             </div>
@@ -80,9 +115,10 @@ export default function Register() {
 
             <button
               type="submit"
-              className="w-full rounded bg-brand-500 py-2.5 text-sm font-medium text-white transition hover:bg-brand-900"
+              disabled={submitting}
+              className="w-full rounded bg-brand-500 py-2.5 text-sm font-medium text-white transition hover:bg-brand-900 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Create {role} account
+              {submitting ? "Creating account..." : `Create ${selectedRole} account`}
             </button>
           </form>
 

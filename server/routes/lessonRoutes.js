@@ -16,7 +16,7 @@ const {
   addQuizQuestion,
 } = require("../controllers/lessonController");
 
-const { protect, authorize } = require("../middleware/authMiddleware");
+const { protect, optionalProtect, authorize } = require("../middleware/authMiddleware");
 const validate = require("../middleware/validate");
 const {
   addLessonRules,
@@ -29,7 +29,7 @@ const {
 // ── Nested under /api/courses/:courseId/lessons ───────────────────────────
 
 // GET  /api/courses/:courseId/lessons  (public for published; draft = instructor only)
-router.get("/:courseId/lessons", getLessons);
+router.get("/:courseId/lessons", optionalProtect, getLessons);
 
 // POST /api/courses/:courseId/lessons
 router.post(

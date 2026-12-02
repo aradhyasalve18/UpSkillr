@@ -1,19 +1,27 @@
 import { createContext, useContext, useEffect, useMemo, useState, useCallback } from "react";
+import { authApi } from "../services/api";
 
 
 const AuthContext = createContext(null);
 
 const STORAGE_KEY = "upskillr_state_v1";
+const TOKEN_KEY = "upskillr_token";
 
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        enrolments: parsed.enrolments || {},
+        myCourses: Array.isArray(parsed.myCourses) ? parsed.myCourses : [],
+        extraReviews: Array.isArray(parsed.extraReviews) ? parsed.extraReviews : [],
+      };
+    }
   } catch (e) {
     // corrupted or unavailable storage — fall through to defaults
   }
   return {
-    user: null,
     enrolments: {}, // courseId -> { enrolledAt, completedLessonIds: [] }
     myCourses: [], // instructor-authored course drafts/published (extra to mock data)
     extraReviews: [],
@@ -22,6 +30,8 @@ function loadState() {
 
 export function AuthProvider({ children }) {
   const [state, setState] = useState(loadState);
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(() => Boolean(localStorage.getItem(TOKEN_KEY)));
 
   useEffect(() => {
     try {
@@ -31,15 +41,67 @@ export function AuthProvider({ children }) {
     }
   }, [state]);
 
-  const login = useCallback((name, role) => {
-    setState((s) => ({
-      ...s,
-      user: { name, role, email: `${name.toLowerCase().replace(/\s+/g, ".")}@upskillr.dev` },
-    }));
+  // Verify any persisted JWT on initial mount.
+  useEffect(() => {
+    let active = true;
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token) {
+      return undefined;
+    }
+
+    authApi
+      .me()
+      .then((res) => {
+        if (active) {
+          setUser(res.data?.user || null);
+        }
+      })
+      .catch(() => {
+        localStorage.removeItem(TOKEN_KEY);
+        if (active) setUser(null);
+      })
+      .finally(() => {
+        if (active) setAuthLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Sync session cleanup when Axios intercepts HTTP 401 on protected calls.
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      localStorage.removeItem(TOKEN_KEY);
+      setUser(null);
+    };
+    window.addEventListener("upskillr:unauthorized", handleUnauthorized);
+    return () => window.removeEventListener("upskillr:unauthorized", handleUnauthorized);
+  }, []);
+
+  const login = useCallback(async (email, password) => {
+    const res = await authApi.login({ email, password });
+    const { token, user: authenticatedUser } = res.data || {};
+    if (token) {
+      localStorage.setItem(TOKEN_KEY, token);
+    }
+    setUser(authenticatedUser || null);
+    return authenticatedUser;
+  }, []);
+
+  const register = useCallback(async ({ name, email, password, role }) => {
+    const res = await authApi.register({ name, email, password, role });
+    const { token, user: registeredUser } = res.data || {};
+    if (token) {
+      localStorage.setItem(TOKEN_KEY, token);
+    }
+    setUser(registeredUser || null);
+    return registeredUser;
   }, []);
 
   const logout = useCallback(() => {
-    setState((s) => ({ ...s, user: null }));
+    localStorage.removeItem(TOKEN_KEY);
+    setUser(null);
   }, []);
 
   const enrol = useCallback((courseId) => {
@@ -130,8 +192,10 @@ export function AuthProvider({ children }) {
   );
 
   const value = {
-    user: state.user,
+    user,
+    authLoading,
     login,
+    register,
     logout,
     enrol,
     toggleLesson,
