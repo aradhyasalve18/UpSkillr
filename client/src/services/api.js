@@ -1,35 +1,39 @@
 import axios from "axios";
 
 /**
- * Shared Axios instance for all API calls (Dev 4 — Frontend UI/UX Integrator).
+ * Shared Axios instance for all API calls.
  *
- * Base URL points at the Express server (Dev 1's server.js). Set
- * VITE_API_URL in a .env file once the backend is deployed; defaults to the
- * local dev server.
- *
- * Endpoint groups below mirror the agreed REST contract:
- *   /api/auth         — Dev 1 (authRoutes.js)
- *   /api/courses       — Dev 2 (courseRoutes.js)
- *   /api/lessons        — Dev 2 (lessonRoutes.js)
- *   /api/enrollments     — Dev 3 (enrollmentRoutes.js)
- *   /api/admin            — Dev 1 (adminRoutes.js)
- *
- * Every AuthContext function currently backed by localStorage (login, enrol,
- * toggleLesson, createCourse, submitReview, ...) should eventually call the
- * matching function here instead. None of these are wired up yet — that
- * happens once the corresponding backend route exists.
+ * Base URL points at the Express server. Set VITE_API_URL in a .env file
+ * once deployed; defaults to the local dev server.
  */
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "http://localhost:5000/api",
   headers: { "Content-Type": "application/json" },
 });
 
-// Attach the JWT (once auth is live) to every request.
+// Attach the JWT to every outgoing request when available.
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem("upskillr_token");
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
+
+// Handle HTTP 401 (expired/invalid token) globally without clearing login-attempt errors.
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error.response?.status;
+    const url = error.config?.url || "";
+    const isAuthAttempt = url.includes("/auth/login") || url.includes("/auth/register");
+
+    if (status === 401 && !isAuthAttempt) {
+      localStorage.removeItem("upskillr_token");
+      window.dispatchEvent(new CustomEvent("upskillr:unauthorized"));
+    }
+
+    return Promise.reject(error);
+  }
+);
 
 // --- Auth (Dev 1) ---------------------------------------------------------
 export const authApi = {
