@@ -5,6 +5,7 @@ const {
   completeLesson,
   myEnrollments,
   submitReview,
+  listReviews,
 } = require("../controllers/enrollmentController");
 
 const router = express.Router();
@@ -17,6 +18,7 @@ router.patch("/:id/lessons/:lessonId", protect, authorize("learner"), completeLe
 // Reviews use the existing /api/courses/:courseId/reviews client contract.
 // Mount this sub-router at /api/courses in server.js.
 const reviewRouter = express.Router();
+reviewRouter.get("/:courseId/reviews", listReviews);
 reviewRouter.post("/:courseId/reviews", protect, authorize("learner"), submitReview);
 router.reviewRouter = reviewRouter;
 

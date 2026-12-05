@@ -1,19 +1,19 @@
 const mongoose = require("mongoose");
 
-// Embedded sub-schema for downloadable / linked resources
-const resourceSchema = new mongoose.Schema(
-  {
-    title: { type: String, required: true, trim: true },
-    
-    type: {
-      type: String,
-      enum: ["pdf", "link", "csv"],
-      default: "pdf",
-    },
-    url: { type: String, trim: true },
+// Embedded sub-schema for notes / downloadable material attached to a lecture.
+// Files are uploaded to Cloudinary by the browser; only the URL + metadata are stored here.
+const resourceSchema = new mongoose.Schema({
+  title: { type: String, required: true, trim: true },
+  type: {
+    type: String,
+    enum: ["pdf", "doc", "ppt", "image", "csv", "link", "other"],
+    default: "pdf",
   },
-  { _id: false }
-);
+  url: { type: String, trim: true },
+  publicId: { type: String, default: "" },
+  format: { type: String, default: "" },
+  bytes: { type: Number, default: 0 },
+});
 
 // Embedded sub-schema for multiple-choice quiz questions
 const quizQuestionSchema = new mongoose.Schema(
@@ -80,6 +80,7 @@ const lessonSchema = new mongoose.Schema(
       trim: true,
       default: "",
     },
+    videoPublicId: { type: String, trim: true, default: "" },
 
     // Downloadable / linked resources attached to this lesson
     resources: {

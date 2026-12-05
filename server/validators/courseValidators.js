@@ -115,7 +115,7 @@ const listCoursesRules = [
 // ─── Lesson validators ─────────────────────────────────────────────────────
 
 const ALLOWED_TYPES = ["video", "assessment"];
-const ALLOWED_RESOURCE_TYPES = ["pdf", "link", "csv"];
+const ALLOWED_RESOURCE_TYPES = ["pdf", "doc", "ppt", "image", "csv", "link", "other"];
 
 /** POST /api/courses/:courseId/lessons */
 const addLessonRules = [
@@ -137,7 +137,7 @@ const addLessonRules = [
     .isLength({ max: 20 }).withMessage("duration string is too long"),
 
   body("videoUrl")
-    .optional()
+    .optional({ values: "falsy" })
     .trim()
     .isURL({ require_protocol: true })
     .withMessage("videoUrl must be a valid URL with protocol (http/https)"),
@@ -164,7 +164,7 @@ const updateLessonRules = [
     .toInt(),
 
   body("videoUrl")
-    .optional()
+    .optional({ values: "falsy" })
     .trim()
     .isURL({ require_protocol: true })
     .withMessage("videoUrl must be a valid URL with protocol (http/https)"),
@@ -184,7 +184,7 @@ const addResourceRules = [
     .withMessage(`type must be one of: ${ALLOWED_RESOURCE_TYPES.join(", ")}`),
 
   body("url")
-    .optional()
+    .optional({ values: "falsy" })
     .trim()
     .isURL({ require_protocol: true })
     .withMessage("url must be a valid URL with protocol"),

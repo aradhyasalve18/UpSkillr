@@ -1,6 +1,16 @@
 const mongoose = require("mongoose");
 const Course = require("../models/Course");
 const Lesson = require("../models/Lesson");
+const Enrollment = require("../models/Enrollment");
+const Assignment = require("../models/Assignment");
+const Submission = require("../models/Submission");
+const Doubt = require("../models/Doubt");
+const { hasContentAccess } = require("../utils/access");
+
+// Public instructor card shown on catalog + course pages.
+const INSTRUCTOR_PUBLIC =
+  "name profile.headline profile.bio profile.avatarUrl profile.education profile.skills profile.certificates profile.experienceYears profile.links";
+const isHttpsCloudinary = (u) => typeof u === "string" && u.startsWith("https://res.cloudinary.com/");
 
 // ─── Internal helpers ──────────────────────────────────────────────────────
 
@@ -59,7 +69,7 @@ exports.getCourses = async (req, res, next) => {
 
     const [courses, total] = await Promise.all([
       Course.find(filter)
-        .populate("instructor", "name")
+        .populate("instructor", "name profile.headline profile.avatarUrl")
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -98,38 +108,44 @@ exports.getMyCourses = async (req, res, next) => {
 
 // ─── GET /api/courses/:slug ────────────────────────────────────────────────
 // Public. Returns course detail + ordered lessons.
-// Quiz correct answers are stripped for non-instructor callers.
+//  • Quiz answers are only ever sent to the owning instructor / admin.
+//  • Video, notes and descriptions are only sent to enrolled learners and staff, so the
+//    public syllabus shows titles + durations but not the paid-for content.
 exports.getCourseBySlug = async (req, res, next) => {
   try {
     const course = await Course.findOne({ slug: req.params.slug })
-      .populate("instructor", "name")
-      .populate({
-        path: "lessons",
-        options: { sort: { order: 1 } },
-        select: "-quiz.correctOptionIndex", // answers hidden by default
-      })
+      .populate("instructor", INSTRUCTOR_PUBLIC)
+      .populate({ path: "lessons", options: { sort: { order: 1 } } })
       .lean();
 
     if (!course) {
       return res.status(404).json({ success: false, message: "Course not found" });
     }
 
-    // Draft visibility: only the owning instructor may preview a draft
-    if (course.status === "draft") {
-      const userId = req.user?._id?.toString();
-      const instructorId =
-        course.instructor?._id?.toString() ?? course.instructor?.toString();
-      if (!userId || userId !== instructorId) {
-        return res.status(404).json({ success: false, message: "Course not found" });
-      }
+    const viewerId = req.user?._id?.toString();
+    const instructorId = course.instructor?._id?.toString() ?? course.instructor?.toString();
+    const isOwner = Boolean(viewerId) && viewerId === instructorId;
 
-      // Give the instructor back their quiz answers in draft mode
-      const fullCourse = await Course.findOne({ slug: req.params.slug })
-        .populate("instructor", "name")
-        .populate({ path: "lessons", options: { sort: { order: 1 } } })
-        .lean();
-      return res.json({ success: true, data: fullCourse });
+    // Draft visibility: only the owning instructor may preview a draft
+    if (course.status === "draft" && !isOwner) {
+      return res.status(404).json({ success: false, message: "Course not found" });
     }
+
+    const access = await hasContentAccess(course, req.user);
+    const staff = Boolean(access && access.staff);
+    const allowed = Boolean(access && access.allowed);
+
+    course.lessons = (course.lessons || []).map((lesson) => {
+      if (!allowed) {
+        return { _id: lesson._id, order: lesson.order, title: lesson.title, type: lesson.type, duration: lesson.duration };
+      }
+      if (!staff) {
+        return { ...lesson, quiz: (lesson.quiz || []).map(({ correctOptionIndex, ...q }) => q) };
+      }
+      return lesson;
+    });
+    course.canAccessContent = allowed;
+    course.isOwner = isOwner;
 
     res.json({ success: true, data: course });
   } catch (err) {
@@ -150,6 +166,8 @@ exports.createCourse = async (req, res, next) => {
       requirements,
       heroColor,
       language,
+      coverImage,
+      coverPublicId,
     } = req.body;
 
     const baseSlug = slugify(title);
@@ -169,6 +187,8 @@ exports.createCourse = async (req, res, next) => {
         : [],
       heroColor: heroColor || "#2B3A67",
       language: language || "English",
+      coverImage: isHttpsCloudinary(coverImage) ? coverImage : "",
+      coverPublicId: isHttpsCloudinary(coverImage) ? coverPublicId || "" : "",
     });
 
     res.status(201).json({ success: true, data: course });
@@ -201,10 +221,14 @@ exports.updateCourse = async (req, res, next) => {
     const EDITABLE = [
       "title", "tagline", "category", "level",
       "outcomes", "requirements", "heroColor", "language", "duration",
+      "coverImage", "coverPublicId",
     ];
 
     EDITABLE.forEach((field) => {
-      if (req.body[field] !== undefined) course[field] = req.body[field];
+      if (req.body[field] === undefined) return;
+      // A cover must be one of our Cloudinary uploads (or empty to remove it).
+      if (field === "coverImage" && req.body[field] && !isHttpsCloudinary(req.body[field])) return;
+      course[field] = req.body[field];
     });
 
     // Re-slug only if the title actually changed
@@ -267,7 +291,13 @@ exports.deleteCourse = async (req, res, next) => {
       return res.status(403).json({ success: false, message: "Not authorised" });
     }
 
-    await Lesson.deleteMany({ course: course._id });
+    await Promise.all([
+      Lesson.deleteMany({ course: course._id }),
+      Assignment.deleteMany({ course: course._id }),
+      Submission.deleteMany({ course: course._id }),
+      Doubt.deleteMany({ course: course._id }),
+      Enrollment.deleteMany({ courseId: course._id }),
+    ]);
     await course.deleteOne();
 
     res.json({ success: true, data: { message: "Course and its lessons deleted" } });

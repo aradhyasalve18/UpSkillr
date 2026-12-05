@@ -18,6 +18,19 @@ const enrollmentSchema = new mongoose.Schema(
       type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Lesson" }],
       default: [],
     },
+    // When each lecture was completed – assignment deadlines are measured from here.
+    lessonCompletions: {
+      type: [
+        new mongoose.Schema(
+          {
+            lesson: { type: mongoose.Schema.Types.ObjectId, ref: "Lesson", required: true },
+            completedAt: { type: Date, default: Date.now },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
     enrolledAt: { type: Date, default: Date.now },
     completedAt: { type: Date, default: null },
     rating: { type: Number, min: 1, max: 5, default: null },

@@ -1,114 +1,65 @@
-import { useMemo, useState } from "react";
-import { CheckCircle2, FileCheck2, RotateCcw } from "lucide-react";
+import { useState } from "react";
+import { CheckCircle2, FileCheck2, RotateCcw, XCircle } from "lucide-react";
+import { lessonApi } from "../services/api";
+import { Alert, Button, EmptyState, cx } from "./ui";
+import { errMsg } from "../utils/format";
 
-function getQuestions(lesson) {
-  const questions = lesson?.questions || lesson?.assessment?.questions || lesson?.content?.questions;
-  return Array.isArray(questions) ? questions : [];
-}
-
-function getAnswer(question) {
-  return question?.correctAnswer ?? question?.correctOptionIndex ?? question?.answer ?? question?.correctOption;
-}
-
-function optionValue(option, index) {
-  if (option && typeof option === "object") return String(option.id ?? option.value ?? index);
-  return String(index);
-}
-
-function optionLabel(option) {
-  if (option && typeof option === "object") return option.label ?? option.text ?? option.value ?? "";
-  return String(option);
-}
-
-function isCorrect(question, index) {
-  const answer = getAnswer(question);
-  if (answer == null) return false;
-  const normalizedAnswer = answer && typeof answer === "object"
-    ? String(answer.id ?? answer.value ?? answer.label ?? answer.text)
-    : String(answer);
-  return [String(index), optionValue(question.options[index], index), optionLabel(question.options[index])]
-    .includes(normalizedAnswer);
-}
-
-export default function AssessmentQuiz({ lesson, onComplete }) {
-  const questions = useMemo(() => getQuestions(lesson), [lesson]);
-  const contentReady = questions.length > 0 && questions.every((question) =>
-    question && typeof question === "object" && (question.prompt || question.question) &&
-    Array.isArray(question.options) && question.options.length > 1 && getAnswer(question) != null
-  );
+/** Multiple-choice quiz. Answers are graded on the server, so the key never reaches the browser. */
+export default function AssessmentQuiz({ lesson, onPassed }) {
+  const questions = lesson.quiz || [];
   const [answers, setAnswers] = useState({});
   const [result, setResult] = useState(null);
+  const [state, setState] = useState({ busy: false, error: "" });
 
-  const submit = (event) => {
-    event.preventDefault();
-    if (!contentReady || questions.some((_, index) => answers[index] == null)) return;
-
-    const score = questions.reduce(
-      (total, question, index) => total + Number(isCorrect(question, Number(answers[index]))),
-      0
-    );
-    const nextResult = { score, total: questions.length };
-    setResult(nextResult);
-    onComplete?.(nextResult);
-  };
-
-  const retake = () => {
-    setAnswers({});
-    setResult(null);
-  };
-
-  if (!contentReady) {
-    return (
-      <div className="rounded-md border border-dashed border-border-subtle bg-surface p-6 text-center">
-        <FileCheck2 size={30} className="mx-auto mb-3 text-brand-500" />
-        <h2 className="font-display text-lg font-medium text-ink">Assessment content unavailable</h2>
-        <p className="mt-2 text-sm text-ink-soft">This lesson does not include complete quiz questions and scoring keys yet.</p>
-      </div>
-    );
+  if (!questions.length) {
+    return <EmptyState icon={FileCheck2} title="Quiz coming soon" description="Your instructor hasn't added questions to this assessment yet." />;
   }
+
+  const allAnswered = questions.every((_, i) => answers[i] != null);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setState({ busy: true, error: "" });
+    try {
+      const res = await lessonApi.gradeQuiz(lesson.id, questions.map((_, i) => answers[i]));
+      setResult(res);
+      if (res.passed) onPassed?.(res);
+    } catch (err) {
+      setState({ busy: false, error: errMsg(err) });
+      return;
+    }
+    setState({ busy: false, error: "" });
+  };
 
   if (result) {
     return (
-      <section className="rounded-md border border-success/20 bg-success/5 p-6" aria-live="polite">
-        <CheckCircle2 size={30} className="mb-3 text-success" />
-        <h2 className="font-display text-xl font-medium text-ink">Assessment submitted</h2>
-        <p className="mt-2 text-sm text-ink-soft">You answered {result.score} of {result.total} correctly.</p>
-        <button type="button" onClick={retake} className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-brand-500 hover:text-brand-900">
-          <RotateCcw size={14} /> Try again
-        </button>
-      </section>
+      <div className={cx("rounded-2xl border p-6", result.passed ? "border-success-100 bg-success-50" : "border-accent-100 bg-accent-50")} aria-live="polite">
+        {result.passed ? <CheckCircle2 size={30} className="text-success-700" /> : <XCircle size={30} className="text-accent-700" />}
+        <h3 className="mt-3 text-xl">{result.passed ? "Assessment passed" : "Not quite there yet"}</h3>
+        <p className="mt-1 text-sm text-ink-soft">You answered {result.score} of {result.total} correctly{result.passed ? "." : " — you need at least half to pass."}</p>
+        <Button variant="secondary" size="sm" className="mt-4" onClick={() => { setAnswers({}); setResult(null); }}><RotateCcw size={14} /> Retake quiz</Button>
+      </div>
     );
   }
 
   return (
-    <form onSubmit={submit} className="space-y-5 rounded-md border border-border-subtle bg-surface p-5 sm:p-6">
-      <div>
-        <p className="font-mono text-[11px] uppercase tracking-wide text-brand-500">Knowledge check</p>
-        <h2 className="mt-1 font-display text-xl font-medium text-ink">{lesson?.title || "Assessment"}</h2>
-      </div>
-      {questions.map((question, questionIndex) => (
-        <fieldset key={question.id || questionIndex} className="rounded border border-border-subtle p-4">
-          <legend className="px-1 text-sm font-medium text-ink">{question.prompt || question.question || `Question ${questionIndex + 1}`}</legend>
-          <div className="mt-2 space-y-2">
-            {(question.options || []).map((option, optionIndex) => (
-              <label key={option.id || optionIndex} className="flex cursor-pointer items-start gap-2.5 rounded px-2 py-2 text-sm text-ink-soft hover:bg-canvas">
-                <input
-                  type="radio"
-                  name={`question-${questionIndex}`}
-                  value={optionIndex}
-                  checked={answers[questionIndex] === String(optionIndex)}
-                  onChange={() => setAnswers((current) => ({ ...current, [questionIndex]: String(optionIndex) }))}
-                  className="mt-0.5 accent-[#2F5D8C]"
-                />
-                <span>{optionLabel(option)}</span>
+    <form onSubmit={submit} className="space-y-5">
+      {questions.map((q, qi) => (
+        <fieldset key={qi} className="card p-5">
+          <legend className="sr-only">Question {qi + 1}</legend>
+          <p className="text-sm font-bold text-ink"><span className="mr-2 text-brand-600">{qi + 1}.</span>{q.question}</p>
+          <div className="mt-3 space-y-2">
+            {q.options.map((opt, oi) => (
+              <label key={oi} className={cx("flex cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 text-sm transition", answers[qi] === oi ? "border-brand-500 bg-brand-50" : "border-line hover:bg-slate-50")}>
+                <input type="radio" name={`q-${qi}`} checked={answers[qi] === oi} onChange={() => setAnswers({ ...answers, [qi]: oi })} className="mt-0.5 h-4 w-4 accent-brand-600" />
+                <span>{opt}</span>
               </label>
             ))}
           </div>
         </fieldset>
       ))}
-      <button type="submit" disabled={questions.some((_, index) => answers[index] == null)} className="rounded bg-brand-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-900 disabled:cursor-not-allowed disabled:opacity-40">
-        Submit assessment
-      </button>
+      {state.error && <Alert tone="error">{state.error}</Alert>}
+      <Button type="submit" disabled={!allAnswered} loading={state.busy}>Submit assessment</Button>
     </form>
   );
 }

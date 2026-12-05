@@ -1,162 +1,188 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Clock, Users, BarChart3, Globe, CalendarClock, FileText, Link2, FileSpreadsheet, CheckCircle2 } from "lucide-react";
-import { findInstructor } from "../context/AuthContext";
+import { Award, BarChart3, CalendarClock, CheckCircle2, Clock, ClipboardCheck, ExternalLink, FolderOpen, GraduationCap, Globe, MessagesSquare, Settings2, Users } from "lucide-react";
+import { courseApi, enrollmentApi } from "../services/api";
+import useFetch from "../hooks/useFetch";
+import useEnrollments from "../hooks/useEnrollments";
 import { useAuth } from "../context/AuthContext";
+import { errMsg, formatDate, normalizeCourse } from "../utils/format";
+import { categoryMeta } from "../constants";
+import CourseCover from "../components/CourseCover";
+import SyllabusPath from "../components/SyllabusPath";
 import RatingModal from "../components/RatingModal";
-import { Star } from "lucide-react";
-import { Check, PlayCircle, FileCheck2 } from "lucide-react";
+import { Alert, Avatar, Button, LinkButton, PageLoader, ProgressBar, RatingStars } from "../components/ui";
 
-
-const resourceIcon = { pdf: FileText, link: Link2, csv: FileSpreadsheet };
+function InstructorCard({ teacher }) {
+  const p = teacher?.profile || {};
+  const edu = p.education?.[0];
+  return (
+    <section className="mt-12">
+      <h2 className="text-2xl">Your instructor</h2>
+      <div className="card mt-5 p-6">
+        <div className="flex items-start gap-4">
+          <Avatar name={teacher.name} src={p.avatarUrl} size={64} />
+          <div className="min-w-0">
+            <p className="text-lg font-bold">{teacher.name}</p>
+            {p.headline && <p className="text-sm text-ink-soft">{p.headline}</p>}
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-faint">
+              {p.experienceYears != null && <span>{p.experienceYears}+ years of experience</span>}
+              {edu && <span className="inline-flex items-center gap-1"><GraduationCap size={13} />{[edu.level, edu.field].filter(Boolean).join(" · ")}{edu.institution ? `, ${edu.institution}` : ""}</span>}
+            </div>
+          </div>
+        </div>
+        {p.bio && <p className="mt-4 text-sm text-ink-soft">{p.bio}</p>}
+        {p.skills?.length > 0 && <div className="mt-4 flex flex-wrap gap-2">{p.skills.map((s) => <span key={s} className="pill pill-muted">{s}</span>)}</div>}
+        {p.certificates?.length > 0 && (
+          <div className="mt-5 border-t border-line pt-4">
+            <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-ink-faint">Certifications</p>
+            <ul className="space-y-2">
+              {p.certificates.map((c, i) => (
+                <li key={i} className="flex items-center gap-3 text-sm">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-50 text-accent-700"><Award size={16} /></span>
+                  <span className="min-w-0 flex-1"><span className="font-semibold">{c.title}</span>{c.issuer && <span className="text-ink-faint"> · {c.issuer}</span>}</span>
+                  {(c.credentialUrl || c.fileUrl) && <a href={c.credentialUrl || c.fileUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:underline">Verify <ExternalLink size={12} /></a>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {(p.links?.linkedin || p.links?.github || p.links?.website) && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {[["LinkedIn", p.links.linkedin], ["GitHub", p.links.github], ["Website", p.links.website]].filter(([, u]) => u).map(([label, u]) => (
+              <a key={label} href={u} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm">{label} <ExternalLink size={12} /></a>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
 
 export default function CourseDetail() {
   const { slug } = useParams();
-  const { allCourses, allReviews, user, enrol, progressFor, submitReview } = useAuth();
   const navigate = useNavigate();
-  const course = allCourses.find((c) => c.slug === slug);
+  const { user } = useAuth();
+  const { progressFor, enrol } = useEnrollments();
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
-  if (!course) {
+  const { data: course, loading, error: loadError, reload } = useFetch(async () => normalizeCourse(await courseApi.detail(slug)), [slug, user?._id]);
+  const { data: reviews, reload: reloadReviews } = useFetch(() => (course ? courseApi.reviews(course.id) : []), [course?.id], { enabled: Boolean(course) });
+
+  if (loading) return <PageLoader label="Loading course…" />;
+  if (loadError || !course) {
     return (
       <div className="mx-auto max-w-xl px-5 py-24 text-center">
-        <h1 className="font-display text-2xl font-medium text-ink">Course not found</h1>
+        <h1 className="text-2xl">Course not found</h1>
         <p className="mt-2 text-sm text-ink-soft">It may have been unpublished. Try browsing the catalog instead.</p>
-        <Link to="/courses" className="mt-5 inline-block rounded bg-brand-500 px-4 py-2 text-sm font-medium text-white">
-          Back to courses
-        </Link>
+        <LinkButton to="/courses" className="mt-6">Back to courses</LinkButton>
       </div>
     );
   }
 
-  const instructor = findInstructor(course.instructorId);
-  const progress = progressFor(course.id, course.lessonsCount);
-  const reviews = allReviews.filter((r) => r.courseId === course.id);
-  const currentLearnerName = user?.name?.trim().toLowerCase();
-  const hasReviewed = Boolean(currentLearnerName && reviews.some(
-    (review) => review.id?.startsWith("ur-") && review.learnerName?.trim().toLowerCase() === currentLearnerName
-  ));
-  const canReview = user?.role === "learner" && progress.percent === 100 && !hasReviewed;
+  const progress = progressFor(course.id);
+  const teacher = course.instructorUser;
+  const meta = categoryMeta(course.category);
+  const isOwner = course.isOwner;
+  const isStaffViewer = user?.role === "instructor" || user?.role === "admin";
+  const canReview = user?.role === "learner" && progress.percent === 100 && !(reviews || []).some((r) => r.learnerName === user.name);
 
-  const handleEnrol = () => {
-    if (!user) {
-      navigate("/login", { state: { from: `/courses/${course.slug}`, enforceRole: "learner" } });
-      return;
+  const handleEnrol = async () => {
+    if (!user) return navigate("/login", { state: { from: `/courses/${course.slug}`, enforceRole: "learner" } });
+    setBusy(true);
+    setError("");
+    try {
+      await enrol(course.id);
+      navigate(`/learn/${course.slug}`);
+    } catch (err) {
+      setError(errMsg(err));
+      setBusy(false);
     }
-    enrol(course.id);
   };
 
-  const handleReview = (rating, comment) => {
-    submitReview(course.id, rating, comment, user?.name);
+  const submitReview = async (rating, comment) => {
+    await enrollmentApi.submitReview(course.id, { rating, comment });
     setReviewOpen(false);
+    reload();
+    reloadReviews();
   };
+
+  const perks = [[MessagesSquare, "Live doubt chat with your instructor"], [FolderOpen, "Notes, slides and PDFs for each lecture"], [ClipboardCheck, "Assignments & quizzes with deadlines"]];
 
   return (
     <div>
-      {/* Header */}
-      <section className="relative border-b border-border-subtle" style={{ background: `linear-gradient(160deg, ${course.heroColor} 0%, #171A21 120%)` }}>
-        <div className="absolute inset-0 bg-brand-900/60" />
-        <div className="relative mx-auto max-w-7xl px-5 py-14 text-white lg:px-8">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-white/70">
-            <Link to="/courses" className="hover:text-white">Courses</Link>
-            <span>/</span>
-            <span>{course.category}</span>
+      <section className="relative isolate overflow-hidden bg-ink">
+        <div className="absolute inset-0 -z-10">
+          <CourseCover course={course} className="!aspect-auto h-full w-full" />
+          <div className="absolute inset-0 bg-gradient-to-r from-ink/95 via-ink/85 to-ink/60" />
+        </div>
+        <div className="container-page py-14 text-white lg:py-16">
+          <nav className="flex items-center gap-2 text-xs text-white/70" aria-label="Breadcrumb">
+            <Link to="/courses" className="hover:text-white">Courses</Link><span>/</span>
+            <span className="inline-flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${meta.dot}`} />{course.category}</span>
+          </nav>
+          <h1 className="mt-4 max-w-3xl text-3xl !text-white sm:text-[42px] sm:leading-[1.1]">{course.title}</h1>
+          <p className="mt-4 max-w-2xl text-lg text-white/85">{course.tagline}</p>
+          <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-white/85">
+            {course.ratingCount > 0 && <RatingStars value={course.rating} count={course.ratingCount} />}
+            <span className="inline-flex items-center gap-1.5"><Users size={15} />{course.learners.toLocaleString()} learners</span>
+            <span className="inline-flex items-center gap-1.5"><Clock size={15} />{course.duration}</span>
+            <span className="inline-flex items-center gap-1.5"><BarChart3 size={15} />{course.level}</span>
+            <span className="inline-flex items-center gap-1.5"><Globe size={15} />{course.language}</span>
           </div>
-          <h1 className="mt-3 max-w-2xl font-display text-3xl font-medium leading-tight sm:text-4xl">{course.title}</h1>
-          <p className="mt-3 max-w-xl text-white/90">{course.tagline}</p>
-          <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-white/90">
-            <RatingStars value={course.rating} count={course.ratingCount} />
-            <span className="inline-flex items-center gap-1"><Users size={14} /> {course.learners.toLocaleString()} learners</span>
-            <span className="inline-flex items-center gap-1"><Clock size={14} /> {course.duration}</span>
-            <span className="inline-flex items-center gap-1"><BarChart3 size={14} /> {course.level}</span>
-            <span className="inline-flex items-center gap-1"><Globe size={14} /> {course.language}</span>
-          </div>
+          {teacher && <p className="mt-5 flex items-center gap-2.5 text-sm text-white/85"><Avatar name={teacher.name} src={teacher.profile?.avatarUrl} size={28} /> Taught by <b className="text-white">{teacher.name}</b></p>}
         </div>
       </section>
 
-      <div className="mx-auto grid max-w-7xl gap-10 px-5 py-10 lg:grid-cols-[1fr_360px] lg:px-8">
-        {/* Main content */}
+      <div className="container-page grid gap-10 py-10 lg:grid-cols-[1fr_370px]">
         <div className="min-w-0">
-          <section>
-            <h2 className="font-display text-xl font-medium text-ink">What you'll be able to do</h2>
-            <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-              {course.outcomes.map((o) => (
-                <li key={o} className="flex items-start gap-2.5 text-sm text-ink-soft">
-                  <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-success" /> {o}
-                </li>
-              ))}
-            </ul>
-          </section>
+          {course.status === "draft" && <Alert tone="warn" className="mb-8">This course is a draft — only you can see it. Publish it from the course editor when you're ready.</Alert>}
 
-          <section className="mt-10">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="font-display text-xl font-medium text-ink">Course syllabus</h2>
-              <span className="font-mono text-xs text-ink-soft">{course.lessonsCount} lessons · {course.duration}</span>
-            </div>
-            {progress.isEnrolled && <div className="mb-5"><ProgressBar percent={progress.percent} tone="moss" label="Your progress" /></div>}
-            <div className="rounded-md border border-border-subtle bg-surface p-5">
-              <SyllabusPath
-                lessons={course.lessons}
-                completedLessonIds={progress.completedLessonIds}
-                interactive={progress.isEnrolled}
-                onSelect={(lesson) => navigate(`/learn/${course.slug}?lesson=${lesson.id}`)}
-              />
-            </div>
-          </section>
-
-          <section className="mt-10">
-            <h2 className="font-display text-xl font-medium text-ink">Requirements</h2>
-            <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-ink-soft">
-              {course.requirements.map((r) => (
-                <li key={r}>{r}</li>
-              ))}
-            </ul>
-          </section>
-
-          {course.resources?.length > 0 && (
-            <section className="mt-10">
-              <h2 className="font-display text-xl font-medium text-ink">Resources</h2>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                {course.resources.map((r) => {
-                  const Icon = resourceIcon[r.type] || FileText;
-                  return (
-                    <div key={r.title} className="flex items-center gap-2.5 rounded border border-border-subtle bg-surface px-3.5 py-2.5 text-sm text-ink-soft">
-                      <Icon size={15} className="text-brand-500" /> {r.title}
-                    </div>
-                  );
-                })}
-              </div>
+          {course.outcomes?.length > 0 && (
+            <section>
+              <h2 className="text-2xl">What you'll be able to do</h2>
+              <ul className="card mt-5 grid gap-3.5 p-6 sm:grid-cols-2">
+                {course.outcomes.map((o) => <li key={o} className="flex items-start gap-3 text-sm text-ink-soft"><CheckCircle2 size={18} className="mt-0.5 shrink-0 text-success-600" />{o}</li>)}
+              </ul>
             </section>
           )}
 
-          <section className="mt-10 border-t border-border-subtle pt-8">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="font-display text-xl font-medium text-ink">Learner feedback</h2>
-              {canReview && (
-                <button onClick={() => setReviewOpen((o) => !o)} className="text-sm font-medium text-brand-500 hover:text-brand-900">
-                  {reviewOpen ? "Cancel" : "Rate this course"}
-                </button>
-              )}
+          <section className="mt-12">
+            <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-2xl">Course syllabus</h2>
+              <span className="text-sm text-ink-faint">{course.lessonsCount} lectures · {course.duration}</span>
             </div>
+            {progress.isEnrolled && <ProgressBar className="mb-5" percent={progress.percent} label={`${progress.completed} of ${course.lessonsCount} lectures complete`} />}
+            <div className="card p-4 sm:p-5">
+              <SyllabusPath lessons={course.lessons} completedLessonIds={progress.completedLessonIds} interactive={progress.isEnrolled || isOwner} onSelect={(l) => navigate(`/learn/${course.slug}?lesson=${l.id}`)} />
+              {course.lessons.length === 0 && <p className="py-6 text-center text-sm text-ink-faint">The instructor hasn't added lectures yet.</p>}
+            </div>
+          </section>
 
-            {reviewOpen && (
-              <div className="mb-6">
-                <RatingModal onSubmit={handleReview} onCancel={() => setReviewOpen(false)} />
-              </div>
-            )}
+          {course.requirements?.length > 0 && (
+            <section className="mt-12">
+              <h2 className="text-2xl">Requirements</h2>
+              <ul className="mt-4 list-disc space-y-2 pl-5 text-sm text-ink-soft marker:text-brand-500">{course.requirements.map((r) => <li key={r}>{r}</li>)}</ul>
+            </section>
+          )}
 
-            {reviews.length === 0 ? (
-              <p className="text-sm text-ink-soft">No reviews yet — be the first to finish and leave one.</p>
+          {teacher && <InstructorCard teacher={teacher} />}
+
+          <section className="mt-12">
+            <div className="mb-5 flex items-center justify-between">
+              <h2 className="text-2xl">Learner feedback</h2>
+              {canReview && <Button variant="secondary" size="sm" onClick={() => setReviewOpen((o) => !o)}>{reviewOpen ? "Cancel" : "Rate this course"}</Button>}
+            </div>
+            {reviewOpen && <div className="mb-6"><RatingModal onSubmit={submitReview} onCancel={() => setReviewOpen(false)} /></div>}
+            {!reviews?.length ? (
+              <p className="text-sm text-ink-soft">No reviews yet — finish the course to leave the first one.</p>
             ) : (
-              <div className="space-y-5">
+              <div className="space-y-4">
                 {reviews.map((r) => (
-                  <div key={r.id} className="border-b border-border-subtle pb-5 last:border-0">
-                    <div className="flex items-center justify-between">
-                      <p className="text-sm font-medium text-ink">{r.learnerName}</p>
-                      <span className="font-mono text-xs text-ink-soft">{r.date}</span>
-                    </div>
-                    <RatingStars value={r.rating} showValue={false} />
-                    <p className="mt-1.5 text-sm text-ink-soft">{r.comment}</p>
+                  <div key={r.id} className="card p-5">
+                    <div className="flex items-center gap-3"><Avatar name={r.learnerName} size={36} /><div className="flex-1"><p className="text-sm font-semibold">{r.learnerName}</p><RatingStars value={r.rating} showValue={false} size={13} /></div><span className="text-xs text-ink-faint">{formatDate(r.date)}</span></div>
+                    <p className="mt-3 text-sm text-ink-soft">{r.comment}</p>
                   </div>
                 ))}
               </div>
@@ -164,184 +190,41 @@ export default function CourseDetail() {
           </section>
         </div>
 
-        {/* Sticky enrol card */}
         <aside className="lg:sticky lg:top-24 lg:self-start">
-          <div className="rounded-md border border-border-subtle bg-surface p-6 shadow-card">
+          <div className="card p-6 shadow-raised">
             {progress.isEnrolled ? (
               <>
-                <p className="text-sm font-medium text-success">You're enrolled</p>
-                <div className="mt-3"><ProgressBar percent={progress.percent} tone="moss" label={`${progress.completed} of ${course.lessonsCount} lessons`} /></div>
-                <Link
-                  to={`/learn/${course.slug}`}
-                  className="mt-5 block w-full rounded bg-brand-500 py-2.5 text-center text-sm font-medium text-white hover:bg-brand-900"
-                >
-                  {progress.percent === 0 ? "Start course" : progress.percent === 100 ? "Review course" : "Continue learning"}
-                </Link>
+                <p className="flex items-center gap-2 text-sm font-bold text-success-700"><CheckCircle2 size={17} /> You're enrolled</p>
+                <ProgressBar className="mt-4" percent={progress.percent} label={`${progress.completed} of ${course.lessonsCount} lectures`} />
+                <LinkButton to={`/learn/${course.slug}`} className="mt-5 w-full">{progress.percent === 0 ? "Start course" : progress.percent === 100 ? "Review course" : "Continue learning"}</LinkButton>
               </>
-            ) : user?.role === "instructor" || user?.role === "admin" ? (
+            ) : isOwner || isStaffViewer ? (
               <>
-                <p className="font-display text-2xl font-semibold text-ink">Free</p>
-                <p className="text-xs text-ink-soft">Full access, no time limit</p>
-                <div className="mt-5 block w-full rounded bg-canvas py-2.5 text-center text-sm font-medium text-ink-soft">
-                  Preview mode ({user.role})
-                </div>
+                <p className="font-display text-3xl font-extrabold">Free</p>
+                {isOwner ? (
+                  <div className="mt-5 grid gap-2"><LinkButton to={`/instructor/courses/${course.id}/edit`}><Settings2 size={16} /> Manage course</LinkButton><LinkButton to={`/learn/${course.slug}`} variant="secondary">Preview as learner</LinkButton></div>
+                ) : <p className="mt-4 rounded-xl bg-slate-100 px-4 py-3 text-center text-sm font-medium text-ink-soft">Preview mode ({user.role})</p>}
               </>
             ) : (
               <>
-                <p className="font-display text-2xl font-semibold text-ink">Free</p>
-                <p className="text-xs text-ink-soft">Full access, no time limit</p>
-                <button
-                  onClick={handleEnrol}
-                  className="mt-5 block w-full rounded bg-brand-500 py-2.5 text-center text-sm font-medium text-white hover:bg-brand-900"
-                >
-                  Enrol Now
-                </button>
+                <p className="font-display text-3xl font-extrabold">Free</p>
+                <p className="text-sm text-ink-faint">Full access, no time limit</p>
+                <Button onClick={handleEnrol} loading={busy} className="mt-5 w-full">Enrol now</Button>
+                {error && <Alert tone="error" className="mt-3">{error}</Alert>}
               </>
             )}
 
-            <div className="mt-5 space-y-2.5 border-t border-border-subtle pt-5 text-sm text-ink-soft">
-              <p className="flex items-center gap-2"><Clock size={14} className="text-ink-soft" /> {course.duration} total</p>
-              <p className="flex items-center gap-2"><CalendarClock size={14} className="text-ink-soft" /> Updated {course.updated}</p>
-              <p className="flex items-center gap-2"><BarChart3 size={14} className="text-ink-soft" /> {course.level} level</p>
-            </div>
-
-            {instructor && (
-              <div className="mt-5 border-t border-border-subtle pt-5">
-                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-ink-soft">Instructor</p>
-                <div className="flex items-start gap-3">
-                  <span
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white"
-                    style={{ backgroundColor: instructor.avatarColor }}
-                  >
-                    {instructor.name.split(" ").map((p) => p[0]).slice(0, 2).join("")}
-                  </span>
-                  <div>
-                    <p className="text-sm font-medium text-ink">{instructor.name}</p>
-                    <p className="text-xs text-ink-soft">{instructor.title}</p>
-                  </div>
-                </div>
-                <p className="mt-3 text-xs text-ink-soft">{instructor.bio}</p>
-              </div>
-            )}
+            <ul className="mt-6 space-y-3 border-t border-line pt-5 text-sm text-ink-soft">
+              {perks.map(([Icon, text]) => <li key={text} className="flex items-center gap-3"><Icon size={16} className="shrink-0 text-brand-600" />{text}</li>)}
+            </ul>
+            <ul className="mt-5 space-y-2.5 border-t border-line pt-5 text-sm text-ink-soft">
+              <li className="flex items-center gap-3"><Clock size={15} className="text-ink-faint" />{course.duration} total</li>
+              <li className="flex items-center gap-3"><CalendarClock size={15} className="text-ink-faint" />Updated {formatDate(course.updated)}</li>
+              <li className="flex items-center gap-3"><BarChart3 size={15} className="text-ink-faint" />{course.level} level</li>
+            </ul>
           </div>
         </aside>
       </div>
     </div>
-  );
-}
-
-
-// --- INJECTED ProgressBar ---
-function ProgressBar({ percent = 0, tone = "brand", label }) {
-  const fillClass = tone === "success" ? "bg-success" : "bg-brand-500";
-  return (
-    <div className="w-full">
-      {label && (
-        <div className="mb-1.5 flex items-center justify-between">
-          <span className="text-xs text-ink-soft">{label}</span>
-          <span className="font-mono text-xs text-ink-soft">{percent}%</span>
-        </div>
-      )}
-      <div
-        className="h-1.5 w-full overflow-hidden rounded-sm bg-border-subtle"
-        role="progressbar"
-        aria-valuenow={percent}
-        aria-valuemin={0}
-        aria-valuemax={100}
-      >
-        <div className={`h-full rounded-sm ${fillClass} transition-all duration-500`} style={{ width: `${percent}%` }} />
-      </div>
-    </div>
-  );
-}
-
-
-// --- INJECTED HELPER ---
-function RatingStars({ value = 0, size = 14, showValue = true, count }) {
-  const full = Math.round(value);
-  return (
-    <span className="inline-flex items-center gap-1">
-      <span className="inline-flex items-center">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <Star
-            key={i}
-            size={size}
-            className={i < full ? "fill-brand-500 text-brand-500" : "fill-transparent opacity-30"}
-            strokeWidth={1.5}
-          />
-        ))}
-      </span>
-      {showValue && value > 0 && (
-        <span className="font-mono text-xs opacity-90">
-          {value.toFixed(1)}
-          {count != null && <span className="opacity-60"> ({count.toLocaleString()})</span>}
-        </span>
-      )}
-    </span>
-  );
-}
-
-
-// --- INJECTED SyllabusPath ---
-
-/**
- * Renders an ordered list of lessons as a threaded "syllabus path":
- * a vertical dashed line connecting node markers per lesson. This is the
- * platform's signature structural device — legitimate here because course
- * content genuinely is sequential (lessons run in a fixed order).
- */
-function SyllabusPath({ lessons, completedLessonIds = [], currentLessonId, onSelect, interactive = false }) {
-  const firstIncompleteId = lessons.find((l) => !completedLessonIds.includes(l.id))?.id;
-
-  return (
-    <ol>
-      {lessons.map((lesson) => {
-        const done = completedLessonIds.includes(lesson.id);
-        const isCurrent = currentLessonId ? currentLessonId === lesson.id : lesson.id === firstIncompleteId;
-        const state = done ? "done" : isCurrent ? "current" : "todo";
-
-        return (
-          <li key={lesson.id} className="path-line pb-6 pl-9 relative last:pb-0">
-            <span
-              className={`absolute left-0 top-0.5 flex h-6 w-6 items-center justify-center rounded-full border-2 node-${state}`}
-              aria-hidden="true"
-            >
-              {done ? (
-                <Check size={13} className="text-white" strokeWidth={3} />
-              ) : lesson.type === "assessment" ? (
-                <FileCheck2 size={12} className={isCurrent ? "text-white" : "text-ink-soft"} />
-              ) : (
-                <PlayCircle size={12} className={isCurrent ? "text-white" : "text-ink-soft"} />
-              )}
-            </span>
-
-            {interactive ? (
-              <button
-                type="button"
-                onClick={() => onSelect?.(lesson)}
-                className="group flex w-full items-start justify-between gap-3 rounded -mt-0.5 px-2 py-1 text-left transition hover:bg-canvas"
-              >
-                <span>
-                  <span className="block text-[11px] font-mono uppercase tracking-wide text-ink-soft">
-                    {lesson.type === "assessment" ? "Assessment" : `Lesson ${lesson.order}`}
-                  </span>
-                  <span className={`block text-sm font-medium ${isCurrent ? "text-brand-500" : "text-ink"}`}>
-                    {lesson.title}
-                  </span>
-                </span>
-                <span className="mt-3.5 shrink-0 font-mono text-xs text-ink-soft">{lesson.duration}</span>
-              </button>
-            ) : (
-              <div className="-mt-0.5 px-2 py-1">
-                <span className="block text-[11px] font-mono uppercase tracking-wide text-ink-soft">
-                  {lesson.type === "assessment" ? "Assessment" : `Lesson ${lesson.order}`}
-                </span>
-                <span className="block text-sm font-medium text-ink">{lesson.title}</span>
-              </div>
-            )}
-          </li>
-        );
-      })}
-    </ol>
   );
 }

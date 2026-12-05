@@ -66,6 +66,11 @@ const courseSchema = new mongoose.Schema(
       default: "#2B3A67",
     },
 
+    // Cover image uploaded by the instructor (Cloudinary). Optional – when empty the
+    // UI falls back to a generated gradient using heroColor.
+    coverImage: { type: String, trim: true, default: "" },
+    coverPublicId: { type: String, trim: true, default: "" },
+
     language: {
       type: String,
       default: "English",

@@ -1,6 +1,6 @@
 const express = require("express");
 const { body } = require("express-validator");
-const { register, login, me } = require("../controllers/authController");
+const { register, login, me, updateProfile } = require("../controllers/authController");
 const { protect } = require("../middleware/authMiddleware");
 const validate = require("../middleware/validate");
 
@@ -43,5 +43,6 @@ const loginRules = [
 router.post("/register", registerRules, validate, register);
 router.post("/login", loginRules, validate, login);
 router.get("/me", protect, me);
+router.put("/profile", protect, updateProfile);
 
 module.exports = router;

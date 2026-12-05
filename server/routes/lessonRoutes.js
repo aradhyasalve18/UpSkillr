@@ -14,6 +14,7 @@ const {
   deleteLesson,
   addResource,
   addQuizQuestion,
+  gradeQuiz,
 } = require("../controllers/lessonController");
 
 const { protect, optionalProtect, authorize } = require("../middleware/authMiddleware");
@@ -82,5 +83,8 @@ router.patch(
   validate,
   addQuizQuestion
 );
+
+// POST /api/lessons/:id/quiz/grade  (learner scores a quiz without seeing the answer key)
+router.post("/:id/quiz/grade", protect, lessonIdRule, validate, gradeQuiz);
 
 module.exports = router;

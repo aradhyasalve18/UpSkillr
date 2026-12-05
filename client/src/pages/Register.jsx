@@ -1,132 +1,78 @@
 import { useState } from "react";
-import { Link, useNavigate, useLocation } from "react-router-dom";
-import { GraduationCap, Check } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Check, MessagesSquare, ClipboardCheck, FolderOpen } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { RoleToggle, Field } from "./Login";
-
-
-function getDefaultRouteForRole(role) {
-  if (role === "instructor") return "/instructor";
-  if (role === "admin") return "/admin";
-  return "/dashboard";
-}
-
-function getApiErrorMessage(err, fallback) {
-  return (
-    err?.response?.data?.message ||
-    err?.response?.data?.errors?.[0]?.message ||
-    fallback
-  );
-}
+import { Alert, Button, Field, Input, Logo } from "../components/ui";
+import { RoleToggle } from "./Login";
+import { errMsg } from "../utils/format";
 
 export default function Register() {
   const { register } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const enforcedRole = location.state?.enforceRole === "learner" ? "learner" : null;
-  const [role, setRole] = useState(enforcedRole || "learner");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const enforced = location.state?.enforceRole === "learner" ? "learner" : null;
+  const [role, setRole] = useState(enforced || "learner");
+  const [form, setForm] = useState({ name: "", email: "", password: "" });
   const [error, setError] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const selected = enforced || role;
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  const selectedRole = enforcedRole || role;
-
-  const handleSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    if (!name.trim() || !email.trim() || !password) {
-      setError("Fill in your name, email, and a password to create an account.");
-      return;
-    }
-    if (password.length < 8) {
-      setError("Use a password with at least 8 characters.");
-      return;
-    }
-
+    if (form.password.length < 8) return setError("Use a password with at least 8 characters.");
     setError("");
-    setSubmitting(true);
+    setBusy(true);
     try {
-      const authenticatedUser = await register({
-        name: name.trim(),
-        email: email.trim(),
-        password,
-        role: selectedRole,
-      });
-      const requiredRole = location.state?.requiredRole;
-      const canUseFrom =
-        location.state?.from && (!requiredRole || requiredRole === authenticatedUser.role);
-      const redirectTo = canUseFrom ? location.state.from : getDefaultRouteForRole(authenticatedUser.role);
-      navigate(redirectTo, { replace: true });
+      await register({ name: form.name.trim(), email: form.email.trim(), password: form.password, role: selected });
+      // New accounts finish their profile first (education, headline …); then continue where they were headed.
+      navigate("/profile?welcome=1", { replace: true, state: { next: location.state?.from } });
     } catch (err) {
-      setError(getApiErrorMessage(err, "Unable to create account. Please try again."));
+      setError(errMsg(err, "Unable to create your account. Please try again."));
     } finally {
-      setSubmitting(false);
+      setBusy(false);
     }
   };
 
+  const perks = [
+    [MessagesSquare, "Ask doubts in a live chat with your instructor"],
+    [FolderOpen, "Download notes, slides and PDFs for every lecture"],
+    [ClipboardCheck, "Submit assignments with clear deadlines"],
+  ];
+
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-5xl items-center px-5 py-16">
-      <div className="grid w-full overflow-hidden rounded-md border border-border-subtle bg-surface shadow-card lg:grid-cols-2">
-        <div className="hidden flex-col justify-between bg-brand-500 p-10 text-white lg:flex">
-          <Link to="/" className="flex items-center gap-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-md bg-white/15">
-              <GraduationCap size={18} />
-            </span>
-            <span className="font-display text-xl font-semibold">UpSkillr</span>
-          </Link>
-          <div>
-            <h2 className="font-display text-2xl font-medium leading-snug">
-              Every lesson you finish is one node further along the path.
-            </h2>
-            <ul className="mt-6 space-y-3 text-sm text-white/80">
-              {[
-                "Free to enrol in any published course",
-                "Progress tracked automatically, lesson by lesson",
-                "Rate and review once you've completed a course",
-              ].map((item) => (
-                <li key={item} className="flex items-start gap-2">
-                  <Check size={16} className="mt-0.5 shrink-0" /> {item}
-                </li>
+    <div className="mx-auto flex min-h-[calc(100vh-68px)] max-w-5xl items-center px-5 py-12">
+      <div className="card grid w-full overflow-hidden shadow-raised lg:grid-cols-[1fr_1.1fr]">
+        <div className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-brand-700 via-brand-600 to-brand-900 p-10 text-white lg:flex">
+          <div className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-white/10" />
+          <div className="absolute -bottom-20 -left-10 h-60 w-60 rounded-full bg-white/5" />
+          <Link to="/" className="relative" aria-label="UpSkillr home"><Logo light /></Link>
+          <div className="relative">
+            <h2 className="font-display text-3xl font-extrabold leading-tight text-white">Learn with someone in your corner.</h2>
+            <ul className="mt-7 space-y-4 text-sm text-white/85">
+              {perks.map(([Icon, text]) => (
+                <li key={text} className="flex items-start gap-3"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/15"><Icon size={16} /></span><span className="pt-1">{text}</span></li>
               ))}
             </ul>
           </div>
-          <p className="text-xs text-white/60">EDU-WEB-2026-088 · UpSkillr platform</p>
+          <p className="relative flex items-center gap-2 text-xs text-white/70"><Check size={14} /> Free to join · no card required</p>
         </div>
 
         <div className="p-8 sm:p-10">
-          <h1 className="font-display text-2xl font-medium text-ink">Create your account</h1>
-          <p className="mt-1 text-sm text-ink-soft">Choose how you'll use UpSkillr — you can teach and learn with separate accounts.</p>
+          <h1 className="text-2xl">Create your account</h1>
+          <p className="mt-1.5 text-sm text-ink-soft">Tell us how you'll use UpSkillr.</p>
+          {enforced ? <Alert tone="info" className="mt-5">Creating a learner account so you can enrol.</Alert> : <RoleToggle role={role} setRole={setRole} />}
 
-          {enforcedRole ? (
-            <div className="mt-5 rounded bg-canvas p-3 text-center text-sm font-medium text-brand-500">
-              Registering as Learner
-            </div>
-          ) : (
-            <RoleToggle role={role} setRole={setRole} />
-          )}
-
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-            <Field label="Full name" value={name} onChange={setName} placeholder="Kira Sharma" required />
-            <Field label="Email" value={email} onChange={setEmail} type="email" placeholder="you@example.com" required />
-            <Field label="Password" value={password} onChange={setPassword} type="password" placeholder="At least 8 characters" required />
-
-            {error && <p className="text-sm text-error">{error}</p>}
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full rounded bg-brand-500 py-2.5 text-sm font-medium text-white transition hover:bg-brand-900 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {submitting ? "Creating account..." : `Create ${selectedRole} account`}
-            </button>
+          <form onSubmit={submit} className="mt-5 space-y-4">
+            <Field label="Full name"><Input required autoComplete="name" value={form.name} onChange={set("name")} placeholder="Your full name" /></Field>
+            <Field label="Email address"><Input type="email" required autoComplete="email" value={form.email} onChange={set("email")} placeholder="name@yourmail.com" /></Field>
+            <Field label="Password" hint="At least 8 characters."><Input type="password" required autoComplete="new-password" value={form.password} onChange={set("password")} placeholder="Create a password" /></Field>
+            {error && <Alert tone="error">{error}</Alert>}
+            <Button type="submit" loading={busy} className="w-full">Create {selected} account</Button>
           </form>
 
-          <p className="mt-5 text-center text-sm text-ink-soft">
-            Already have an account?{" "}
-            <Link to="/login" state={location.state} className="font-medium text-brand-500 hover:text-brand-900">
-              Log in
-            </Link>
+          <p className="mt-6 text-center text-sm text-ink-soft">
+            Already have an account? <Link to="/login" state={location.state} className="font-semibold text-brand-700 hover:underline">Log in</Link>
           </p>
         </div>
       </div>
