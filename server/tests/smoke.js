@@ -31,7 +31,7 @@ const ok = (c, msg) => console.log((c ? "PASS " : "FAIL ") + msg);
   r = await j("GET", "/courses/" + slug, null, I.token); ok(r.d.data.lessons.find((l) => l.type === "assessment").quiz[0].correctOptionIndex === 1, "instructor sees answers");
   const cid = pub._id;
 
-  // enrolment + progress (bug fix)
+  // enrollent + progress (bug fix)
   r = await j("GET", "/enrollments/me", null, L.token);
   const en = r.d.find((e) => e.courseId._id === cid);
   ok(en && en.progressPercent === 22 && en.totalLessons === 9, "progress computed (2/9 = 22%) – bug fixed: " + (en && en.progressPercent));

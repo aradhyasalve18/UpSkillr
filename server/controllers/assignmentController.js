@@ -13,7 +13,7 @@ function completionTime(enrollment, lessonId) {
   const id = String(lessonId);
   const hit = (enrollment.lessonCompletions || []).find((c) => String(c.lesson) === id);
   if (hit) return hit.completedAt;
-  // Legacy enrolments completed before timestamps existed.
+  // Legacy enrollents completed before timestamps existed.
   const done = enrollment.completedLessonIds.some((l) => String(l) === id);
   return done ? enrollment.updatedAt : null;
 }

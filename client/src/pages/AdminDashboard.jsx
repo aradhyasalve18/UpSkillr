@@ -37,7 +37,7 @@ export default function AdminDashboard() {
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard icon={Users} label="Total users" value={(stats?.totalUsers ?? 0).toLocaleString()} />
         <StatCard icon={BookOpen} label="Courses" value={(stats?.totalCourses ?? 0).toLocaleString()} hint={`${stats?.publishedCourses ?? 0} published`} tone="success" />
-        <StatCard icon={GraduationCap} label="Enrolments" value={(stats?.totalEnrollments ?? 0).toLocaleString()} tone="warn" />
+        <StatCard icon={GraduationCap} label="Enrollents" value={(stats?.totalEnrollments ?? 0).toLocaleString()} tone="warn" />
         <StatCard icon={TrendingUp} label="Average rating" value={Number(stats?.avgRating ?? 0).toFixed(2)} tone="rose" />
       </div>
 

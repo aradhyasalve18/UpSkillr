@@ -86,7 +86,7 @@ export default function Home() {
             </div>
             {courses.length > 0 && (
               <dl className="mt-10 flex flex-wrap gap-x-10 gap-y-4 border-t border-line pt-6">
-                {[[courses.length, "courses"], [learners.toLocaleString(), "enrolments"], [CATEGORIES.length, "categories"]].map(([v, l]) => (
+                {[[courses.length, "courses"], [learners.toLocaleString(), "enrollents"], [CATEGORIES.length, "categories"]].map(([v, l]) => (
                   <div key={l}><dt className="sr-only">{l}</dt><dd className="font-display text-2xl font-extrabold">{v}</dd><dd className="text-sm text-ink-faint">{l}</dd></div>
                 ))}
               </dl>

@@ -3,7 +3,7 @@ import { enrollmentApi } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import useFetch from "./useFetch";
 
-/** Enrolments + progress for the signed-in learner (no-op for other roles). */
+/** Enrollents + progress for the signed-in learner (no-op for other roles). */
 export default function useEnrollments() {
   const { user } = useAuth();
   const enabled = user?.role === "learner";

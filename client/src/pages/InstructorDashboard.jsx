@@ -52,7 +52,7 @@ export default function InstructorDashboard() {
     catch (e) { setError(errMsg(e)); } finally { setBusy(false); }
   };
   const remove = async (c) => {
-    if (!window.confirm(`Delete “${c.title}”? Its lectures, doubts, submissions and enrolments will be permanently removed.`)) return;
+    if (!window.confirm(`Delete “${c.title}”? Its lectures, doubts, submissions and enrollents will be permanently removed.`)) return;
     setBusy(true); setError("");
     try { await courseApi.remove(c.id); await Promise.all([courses.reload(), overview.reload()]); }
     catch (e) { setError(errMsg(e)); } finally { setBusy(false); }

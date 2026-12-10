@@ -43,11 +43,11 @@ Most course projects stop at "list courses, watch videos". UpSkillr is built aro
 | **Lectures** | Upload MP4 video (duration detected automatically), write a description, attach notes and links, build quizzes |
 | **Doubts inbox** | Live feed across all courses, **real identity always visible** (anonymous posts are flagged), reply with files, mark resolved |
 | **Submissions** | Define tasks with deadline (`24 h`, `48 h`, …), late policy and shared files; grade with feedback |
-| **Students** | Enrolment and progress per student |
+| **Students** | Enrollment and progress per student |
 | **Credibility** | Public instructor profile with education and **certificates** (uploaded files or credential links) |
 
 ### For admins
-Platform overview: users, courses, enrolments, average rating, recent activity.
+Platform overview: users, courses, enrollments, average rating, recent activity.
 
 ## Tech stack
 
@@ -76,7 +76,7 @@ flowchart LR
 
 **Anonymous doubts, enforced on the server.** The real author is always stored. When a doubt is serialised, the API masks anonymous authors for everyone except the course instructor and the author themself — in both REST responses and Socket.io events. Each audience (instructor room, learner room, personal room) receives its own payload, so identity can't be recovered from the network traffic.
 
-**Lecture-relative deadlines.** Completing a lecture records a timestamp on the enrolment. An assignment's deadline is `completedAt + dueInHours`, and submissions stay locked until the lecture is completed.
+**Lecture-relative deadlines.** Completing a lecture records a timestamp on the enrollment. An assignment's deadline is `completedAt + dueInHours`, and submissions stay locked until the lecture is completed.
 
 **Content gating.** Anonymous visitors see lecture titles and durations; videos, notes and quizzes are only sent to enrolled learners and the course owner. Quiz answer keys never leave the server — quizzes are graded by the API.
 
@@ -118,7 +118,7 @@ UpSkillr/
 | Auth & profile | `POST /api/auth/register` · `POST /api/auth/login` · `GET /api/auth/me` · `PUT /api/auth/profile` |
 | Courses | `GET /api/courses` · `GET /api/courses/:slug` · `GET /api/courses/mine` · `POST/PUT/DELETE /api/courses` · `PATCH /api/courses/:id/publish` · `GET /api/courses/:id/reviews` |
 | Lectures | `POST /api/courses/:id/lessons` · `PUT/DELETE /api/lessons/:id` · `POST /api/lessons/:id/quiz/grade` |
-| Enrolment | `POST /api/enrollments` · `GET /api/enrollments/me` · `PATCH /api/enrollments/:id/lessons/:lessonId` · `POST /api/courses/:id/reviews` |
+| Enrollent | `POST /api/enrollments` · `GET /api/enrollments/me` · `PATCH /api/enrollments/:id/lessons/:lessonId` · `POST /api/courses/:id/reviews` |
 | Uploads | `POST /api/uploads/sign` |
 | Doubts | `GET/POST /api/courses/:id/doubts` · `POST /api/doubts/:id/messages` · `PATCH /api/doubts/:id/status` |
 | Assignments | `GET /api/courses/:id/assignments` · `POST /api/lessons/:id/assignments` · `PUT/DELETE /api/assignments/:id` · `PUT /api/assignments/:id/submission` · `GET /api/assignments/:id/submissions` · `PATCH /api/submissions/:id/grade` |
