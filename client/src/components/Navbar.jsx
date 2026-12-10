@@ -42,7 +42,9 @@ export default function Navbar() {
     return () => document.removeEventListener("mousedown", close);
   }, []);
 
-  const links = linksFor(user);
+  // Login / sign-up screens stay focused: no catalog link there (the logo still leads home).
+  const authPage = pathname === "/login" || pathname === "/register";
+  const links = authPage ? [] : linksFor(user);
   const isActive = (to) => {
     const [path, query] = to.split("?");
     if (query) return pathname === path && search === `?${query}`;
@@ -118,7 +120,7 @@ export default function Navbar() {
             {links.map((l) => (
               <Link key={l.to} to={l.to} className={cx("rounded-lg px-3 py-2.5 text-sm font-semibold", isActive(l.to) ? "bg-brand-50 text-brand-700" : "text-ink-soft")}>{l.label}</Link>
             ))}
-            <div className="my-2 border-t border-line" />
+            {links.length > 0 && <div className="my-2 border-t border-line" />}
             {user ? (
               <>
                 <Link to="/profile" className="rounded-lg px-3 py-2.5 text-sm font-semibold text-ink-soft">Profile & settings</Link>
