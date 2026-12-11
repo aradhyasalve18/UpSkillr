@@ -1,3 +1,12 @@
-// adminRoutes.js — Owner: Developer 1 (Backend Core & Auth Lead)
-// GET /api/admin/stats, GET /api/admin/activity (admin only).
-// TODO: wire to adminController + authMiddleware.authorize('admin').
+const express = require("express");
+const { getStats, getActivity } = require("../controllers/adminController");
+const { protect, authorize } = require("../middleware/authMiddleware");
+
+const router = express.Router();
+
+router.use(protect, authorize("admin"));
+
+router.get("/stats", getStats);
+router.get("/activity", getActivity);
+
+module.exports = router;

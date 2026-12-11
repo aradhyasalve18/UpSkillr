@@ -1,199 +1,108 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Search, SlidersHorizontal, X } from "lucide-react";
-import { CATEGORIES } from "../data/mockData";
-import { useAuth } from "../context/AuthContext";
+import { courseApi } from "../services/api";
+import useFetch from "../hooks/useFetch";
+import useEnrollments from "../hooks/useEnrollments";
+import { normalizeCourse } from "../utils/format";
+import { CATEGORIES, LEVELS, categoryMeta } from "../constants";
 import CourseCard from "../components/CourseCard";
-import EmptyState from "../components/EmptyState";
+import { Alert, Button, EmptyState, PageHeader, Select, Skeleton, cx } from "../components/ui";
 
-const LEVELS = ["Beginner", "Intermediate", "Advanced"];
-const SORTS = [
-  { id: "popular", label: "Most popular" },
-  { id: "rating", label: "Highest rated" },
-  { id: "newest", label: "Newest" },
-];
+const SORTS = [["popular", "Most popular"], ["rating", "Highest rated"], ["newest", "Newest"]];
 
-export default function Catalog() {
-  const { allCourses, progressFor } = useAuth();
+function FilterGroup({ label, children }) {
+  return <div className="mb-6 last:mb-0"><p className="mb-2 text-xs font-bold uppercase tracking-wider text-ink-faint">{label}</p><div className="flex flex-col gap-0.5">{children}</div></div>;
+}
+
+function FilterOption({ label, active, onClick, dot }) {
+  return (
+    <button onClick={onClick} aria-pressed={active} className={cx("flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition", active ? "bg-brand-50 text-brand-700" : "text-ink-soft hover:bg-slate-50 hover:text-ink")}>
+      {dot && <span className={`h-2 w-2 rounded-full ${dot}`} />}{label}
+    </button>
+  );
+}
+
+export default function CourseCatalog() {
   const [params, setParams] = useSearchParams();
-  const [query, setQuery] = useState("");
   const [showFilters, setShowFilters] = useState(false);
+  const { progressFor } = useEnrollments();
+  const { data, loading, error, reload } = useFetch(async () => (await courseApi.list()).courses.map(normalizeCourse), []);
+  const courses = data || [];
 
-  const activeCategory = params.get("category") || "";
-  const activeLevel = params.get("level") || "";
+  const query = params.get("query") || "";
+  const category = params.get("category") || "";
+  const level = params.get("level") || "";
   const sort = params.get("sort") || "popular";
 
-  const setParam = (key, value) => {
+  const setParam = (k, v) => {
     const next = new URLSearchParams(params);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    setParams(next);
+    v ? next.set(k, v) : next.delete(k);
+    setParams(next, { replace: true });
   };
 
   const filtered = useMemo(() => {
-    let list = allCourses.filter((c) => {
-      const matchesQuery =
-        !query ||
-        c.title.toLowerCase().includes(query.toLowerCase()) ||
-        c.tagline.toLowerCase().includes(query.toLowerCase());
-      const matchesCategory = !activeCategory || c.category === activeCategory;
-      const matchesLevel = !activeLevel || c.level === activeLevel;
-      return matchesQuery && matchesCategory && matchesLevel;
-    });
+    const q = query.toLowerCase();
+    const list = courses.filter((c) => (!q || c.title.toLowerCase().includes(q) || c.tagline.toLowerCase().includes(q)) && (!category || c.category === category) && (!level || c.level === level));
+    if (sort === "rating") return list.sort((a, b) => b.rating - a.rating);
+    if (sort === "newest") return list.sort((a, b) => new Date(b.updated) - new Date(a.updated));
+    return list.sort((a, b) => b.learners - a.learners);
+  }, [courses, query, category, level, sort]);
 
-    if (sort === "rating") list = [...list].sort((a, b) => b.rating - a.rating);
-    else if (sort === "newest") list = [...list].sort((a, b) => new Date(b.updated) - new Date(a.updated));
-    else list = [...list].sort((a, b) => b.learners - a.learners);
-
-    return list;
-  }, [allCourses, query, activeCategory, activeLevel, sort]);
-
-  const clearAll = () => {
-    setParams({});
-    setQuery("");
-  };
-
-  const hasFilters = activeCategory || activeLevel || query;
+  const hasFilters = query || category || level;
+  const categoriesInUse = new Set(courses.map((c) => c.category)).size;
 
   return (
-    <div className="mx-auto max-w-7xl px-5 py-10 lg:px-8">
-      <div className="mb-8">
-        <p className="font-mono text-[11px] uppercase tracking-wide text-indigo-600">Catalog</p>
-        <h1 className="mt-1 font-display text-3xl font-medium text-ink">Explore courses</h1>
-        <p className="mt-2 max-w-xl text-sm text-ink-soft">
-          {allCourses.length} courses across {CATEGORIES.length} categories, taught by working practitioners.
-        </p>
-      </div>
+    <div className="container-page py-10">
+      <PageHeader eyebrow="Catalog" title="Explore courses" description={loading ? "Loading the catalog…" : `${courses.length} ${courses.length === 1 ? "course" : "courses"} across ${categoriesInUse} ${categoriesInUse === 1 ? "category" : "categories"}, taught by working practitioners.`} />
 
-      <div className="flex flex-col gap-4 lg:flex-row lg:gap-8">
-        {/* Filters sidebar */}
-        <aside className={`lg:w-64 lg:shrink-0 ${showFilters ? "block" : "hidden"} lg:block`}>
-          <div className="rounded-xl border border-ink/10 bg-canvas-raised p-5">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="font-medium text-ink">Filters</h2>
-              {hasFilters && (
-                <button onClick={clearAll} className="text-xs font-medium text-indigo-600 hover:text-indigo-700">
-                  Clear all
-                </button>
-              )}
+      <div className="mt-8 flex flex-col gap-6 lg:flex-row lg:gap-8">
+        <aside className={cx("lg:block lg:w-64 lg:shrink-0", showFilters ? "block" : "hidden")}>
+          <div className="card p-5 lg:sticky lg:top-24">
+            <div className="mb-5 flex items-center justify-between">
+              <h2 className="text-base">Filters</h2>
+              {hasFilters && <button onClick={() => setParams({}, { replace: true })} className="text-xs font-semibold text-brand-700 hover:underline">Clear all</button>}
             </div>
-
             <FilterGroup label="Category">
-              {CATEGORIES.map((cat) => (
-                <FilterOption
-                  key={cat}
-                  label={cat}
-                  active={activeCategory === cat}
-                  onClick={() => setParam("category", activeCategory === cat ? "" : cat)}
-                />
-              ))}
+              {CATEGORIES.map((c) => <FilterOption key={c} label={c} dot={categoryMeta(c).dot} active={category === c} onClick={() => setParam("category", category === c ? "" : c)} />)}
             </FilterGroup>
-
             <FilterGroup label="Level">
-              {LEVELS.map((lvl) => (
-                <FilterOption
-                  key={lvl}
-                  label={lvl}
-                  active={activeLevel === lvl}
-                  onClick={() => setParam("level", activeLevel === lvl ? "" : lvl)}
-                />
-              ))}
+              {LEVELS.map((l) => <FilterOption key={l} label={l} active={level === l} onClick={() => setParam("level", level === l ? "" : l)} />)}
             </FilterGroup>
           </div>
         </aside>
 
-        {/* Results */}
-        <div className="flex-1">
-          <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="min-w-0 flex-1">
+          <div className="mb-5 flex flex-col gap-3 sm:flex-row">
             <div className="relative flex-1">
-              <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-faint" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search courses by title or topic"
-                className="w-full rounded-lg border border-ink/15 bg-canvas-raised py-2.5 pl-10 pr-4 text-sm focus:border-indigo-400"
-              />
+              <Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-faint" />
+              <input value={query} onChange={(e) => setParam("query", e.target.value)} placeholder="Search courses by title or topic" aria-label="Search courses" className="input pl-10" />
             </div>
-            <button
-              onClick={() => setShowFilters((s) => !s)}
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-ink/15 bg-canvas-raised px-4 py-2.5 text-sm font-medium text-ink lg:hidden"
-            >
-              <SlidersHorizontal size={15} /> Filters
-            </button>
-            <select
-              value={sort}
-              onChange={(e) => setParam("sort", e.target.value)}
-              className="rounded-lg border border-ink/15 bg-canvas-raised px-3 py-2.5 text-sm text-ink"
-            >
-              {SORTS.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
+            <Button variant="secondary" className="lg:hidden" onClick={() => setShowFilters((s) => !s)}><SlidersHorizontal size={15} /> Filters</Button>
+            <Select aria-label="Sort courses" value={sort} onChange={(e) => setParam("sort", e.target.value)} options={SORTS.map(([value, label]) => ({ value, label }))} className="sm:w-48" />
           </div>
 
           {hasFilters && (
-            <div className="mb-5 flex flex-wrap items-center gap-2">
-              {query && <Chip label={`"${query}"`} onRemove={() => setQuery("")} />}
-              {activeCategory && <Chip label={activeCategory} onRemove={() => setParam("category", "")} />}
-              {activeLevel && <Chip label={activeLevel} onRemove={() => setParam("level", "")} />}
+            <div className="mb-5 flex flex-wrap gap-2">
+              {[[query && `“${query}”`, "query"], [category, "category"], [level, "level"]].filter(([l]) => l).map(([l, k]) => (
+                <span key={k} className="pill pill-brand gap-1.5 !py-1.5 pl-3">{l}<button onClick={() => setParam(k, "")} aria-label={`Remove ${l}`} className="rounded-full p-0.5 hover:bg-brand-100"><X size={12} /></button></span>
+              ))}
             </div>
           )}
 
-          {filtered.length === 0 ? (
-            <EmptyState
-              icon={Search}
-              title="No courses match those filters"
-              description="Try a different keyword, or clear the filters to see everything UpSkillr offers."
-              action={
-                <button onClick={clearAll} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">
-                  Clear filters
-                </button>
-              }
-            />
+          {error ? (
+            <Alert tone="error">{error} <button onClick={reload} className="ml-2 font-semibold underline">Try again</button></Alert>
+          ) : loading ? (
+            <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-[420px]" />)}</div>
+          ) : filtered.length === 0 ? (
+            <EmptyState icon={Search} title="No courses match those filters" description="Try a different keyword, or clear the filters to see everything." action={<Button onClick={() => setParams({}, { replace: true })}>Clear filters</Button>} />
           ) : (
             <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-              {filtered.map((course) => (
-                <CourseCard key={course.id} course={course} progress={progressFor(course.id, course.lessonsCount)} />
-              ))}
+              {filtered.map((c) => <CourseCard key={c.id} course={c} progress={progressFor(c.id)} />)}
             </div>
           )}
         </div>
       </div>
     </div>
-  );
-}
-
-function FilterGroup({ label, children }) {
-  return (
-    <div className="mb-5 last:mb-0">
-      <p className="mb-2 text-xs font-medium uppercase tracking-wide text-ink-faint">{label}</p>
-      <div className="flex flex-col gap-1">{children}</div>
-    </div>
-  );
-}
-
-function FilterOption({ label, active, onClick }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`rounded-md px-2.5 py-1.5 text-left text-sm transition ${
-        active ? "bg-indigo-50 font-medium text-indigo-600" : "text-ink-soft hover:bg-canvas-sunken"
-      }`}
-    >
-      {label}
-    </button>
-  );
-}
-
-function Chip({ label, onRemove }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 py-1 pl-3 pr-1.5 text-xs font-medium text-indigo-600">
-      {label}
-      <button onClick={onRemove} className="rounded-full p-0.5 hover:bg-indigo-100">
-        <X size={12} />
-      </button>
-    </span>
   );
 }

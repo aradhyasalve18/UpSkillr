@@ -1,108 +1,85 @@
-import { useState } from "react";
-import { Users, BookOpen, Activity, ShieldCheck, TrendingUp, Search } from "lucide-react";
-import { COURSES, INSTRUCTORS } from "../data/mockData";
-import RatingStars from "../components/RatingStars";
+import { useCallback, useEffect, useState } from "react";
+import { Activity, BookOpen, GraduationCap, RefreshCw, Search, TrendingUp, Users } from "lucide-react";
+import { adminApi } from "../services/api";
+import { Alert, Button, PageHeader, PageLoader, RatingStars, StatCard, StatusBadge } from "../components/ui";
+import { timeAgo } from "../utils/format";
 
-const ACTIVITY = [
-  { id: 1, actor: "Meera Kulkarni", action: "published", target: "React for Production", time: "2h ago" },
-  { id: 2, actor: "Aditya S.", action: "enrolled in", target: "AWS: Cloud Practitioner to Architect", time: "3h ago" },
-  { id: 3, actor: "Rohan Deshpande", action: "updated", target: "Kubernetes for Application Teams", time: "6h ago" },
-  { id: 4, actor: "Fatima R.", action: "completed", target: "AWS: Cloud Practitioner to Architect", time: "1d ago" },
-  { id: 5, actor: "Priya Nair", action: "published", target: "API Design & Authentication", time: "2d ago" },
-  { id: 6, actor: "Devansh K.", action: "left a review on", target: "Applied Data Analysis with Python", time: "3d ago" },
-];
-
-export default function Admin() {
+export default function AdminDashboard() {
   const [query, setQuery] = useState("");
-  const filtered = COURSES.filter((c) => c.title.toLowerCase().includes(query.toLowerCase()));
+  const [stats, setStats] = useState(null);
+  const [activity, setActivity] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const totalLearners = COURSES.reduce((s, c) => s + c.learners, 0);
-  const avgRating = (COURSES.reduce((s, c) => s + c.rating, 0) / COURSES.length).toFixed(2);
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [s, a] = await Promise.all([adminApi.stats(), adminApi.activity()]);
+      setStats(s.data?.data || null);
+      setActivity(Array.isArray(a.data?.data) ? a.data.data : []);
+    } catch (err) {
+      setError(err?.response?.data?.message || "Failed to load the admin overview.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  if (loading) return <PageLoader label="Loading platform overview…" />;
+  if (error) return <div className="container-page py-16"><Alert tone="error">{error}</Alert><Button className="mt-4" onClick={load}><RefreshCw size={15} /> Retry</Button></div>;
+
+  const courses = (stats?.courses || []).filter((c) => (c.title || "").toLowerCase().includes(query.toLowerCase()));
 
   return (
-    <div className="mx-auto max-w-7xl px-5 py-10 lg:px-8">
-      <p className="font-mono text-[11px] uppercase tracking-wide text-indigo-600">Admin console</p>
-      <h1 className="mt-1 font-display text-3xl font-medium text-ink">Platform overview</h1>
-
+    <div className="container-page py-10">
+      <PageHeader eyebrow="Admin console" title="Platform overview" actions={<Button variant="secondary" onClick={load}><RefreshCw size={15} /> Refresh</Button>} />
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat icon={BookOpen} label="Published courses" value={COURSES.length} />
-        <Stat icon={Users} label="Registered learners" value={totalLearners.toLocaleString()} />
-        <Stat icon={ShieldCheck} label="Active instructors" value={INSTRUCTORS.length} />
-        <Stat icon={TrendingUp} label="Avg. course rating" value={avgRating} />
+        <StatCard icon={Users} label="Total users" value={(stats?.totalUsers ?? 0).toLocaleString()} />
+        <StatCard icon={BookOpen} label="Courses" value={(stats?.totalCourses ?? 0).toLocaleString()} hint={`${stats?.publishedCourses ?? 0} published`} tone="success" />
+        <StatCard icon={GraduationCap} label="Enrollents" value={(stats?.totalEnrollments ?? 0).toLocaleString()} tone="warn" />
+        <StatCard icon={TrendingUp} label="Average rating" value={Number(stats?.avgRating ?? 0).toFixed(2)} tone="rose" />
       </div>
 
-      <div className="mt-10 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+      <div className="mt-10 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
         <section>
           <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 className="font-display text-xl font-medium text-ink">Course review</h2>
-            <div className="relative">
-              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search courses"
-                className="rounded-lg border border-ink/15 bg-canvas-raised py-2 pl-8 pr-3 text-sm focus:border-indigo-400"
-              />
-            </div>
+            <h2 className="text-xl">Course review</h2>
+            <div className="relative"><Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search courses" aria-label="Search courses" className="input !py-2 pl-9" /></div>
           </div>
-          <div className="overflow-hidden rounded-xl border border-ink/10 bg-canvas-raised">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-canvas-sunken text-xs uppercase tracking-wide text-ink-faint">
-                <tr>
-                  <th className="px-4 py-3 font-medium">Course</th>
-                  <th className="px-4 py-3 font-medium">Category</th>
-                  <th className="px-4 py-3 font-medium">Rating</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-ink/10">
-                {filtered.map((c) => (
-                  <tr key={c.id}>
-                    <td className="px-4 py-3.5 font-medium text-ink">{c.title}</td>
-                    <td className="px-4 py-3.5 text-ink-faint">{c.category}</td>
-                    <td className="px-4 py-3.5"><RatingStars value={c.rating} showValue={false} size={12} /></td>
-                    <td className="px-4 py-3.5">
-                      <span className="inline-flex items-center rounded-full bg-moss-50 px-2.5 py-1 text-xs font-medium text-moss-600">Live</span>
-                    </td>
+          <div className="card overflow-hidden"><div className="overflow-x-auto">
+            <table className="w-full min-w-[520px] text-left text-sm">
+              <thead><tr className="border-b border-line bg-slate-50/80 text-xs font-bold uppercase tracking-wider text-ink-faint"><th className="px-5 py-3.5">Course</th><th className="px-5 py-3.5">Category</th><th className="px-5 py-3.5">Rating</th><th className="px-5 py-3.5">Status</th></tr></thead>
+              <tbody className="divide-y divide-line">
+                {courses.length === 0 ? <tr><td colSpan={4} className="px-5 py-10 text-center text-ink-faint">No courses found.</td></tr> : courses.map((c) => (
+                  <tr key={c._id}>
+                    <td className="px-5 py-4"><p className="font-semibold">{c.title}</p>{c.instructor?.name && <p className="text-xs text-ink-faint">{c.instructor.name}</p>}</td>
+                    <td className="px-5 py-4 text-ink-soft">{c.category}</td>
+                    <td className="px-5 py-4"><RatingStars value={c.avgRating || 0} count={c.numRatings} size={12} /></td>
+                    <td className="px-5 py-4">{c.status === "published" ? <StatusBadge tone="success">Published</StatusBadge> : <StatusBadge tone="muted">Draft</StatusBadge>}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </div></div>
         </section>
 
         <section>
-          <h2 className="mb-4 font-display text-xl font-medium text-ink">Recent activity</h2>
-          <div className="rounded-xl border border-ink/10 bg-canvas-raised p-5">
-            <ul className="space-y-4">
-              {ACTIVITY.map((a) => (
-                <li key={a.id} className="flex items-start gap-3 text-sm">
-                  <span className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
-                    <Activity size={12} />
-                  </span>
-                  <p className="text-ink-soft">
-                    <span className="font-medium text-ink">{a.actor}</span> {a.action}{" "}
-                    <span className="font-medium text-ink">{a.target}</span>
-                    <span className="ml-1.5 font-mono text-xs text-ink-faint">{a.time}</span>
-                  </p>
-                </li>
-              ))}
-            </ul>
+          <h2 className="mb-4 text-xl">Recent activity</h2>
+          <div className="card p-5">
+            {activity.length === 0 ? <p className="text-sm text-ink-soft">No recent platform activity yet.</p> : (
+              <ul className="space-y-4">
+                {activity.map((a) => (
+                  <li key={a.id} className="flex items-start gap-3 text-sm">
+                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600"><Activity size={13} /></span>
+                    <p className="text-ink-soft"><b className="font-semibold text-ink">{a.actor}</b> {a.action} <b className="font-semibold text-ink">{a.target}</b><span className="ml-1.5 text-xs text-ink-faint">{timeAgo(a.timestamp)}</span></p>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </section>
       </div>
-    </div>
-  );
-}
-
-function Stat({ icon: Icon, label, value }) {
-  return (
-    <div className="rounded-xl border border-ink/10 bg-canvas-raised p-5">
-      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
-        <Icon size={17} />
-      </span>
-      <p className="mt-3 font-display text-2xl font-semibold text-ink">{value}</p>
-      <p className="text-xs text-ink-faint">{label}</p>
     </div>
   );
 }

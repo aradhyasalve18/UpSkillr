@@ -1,116 +1,71 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { GraduationCap, BookOpen, PenSquare } from "lucide-react";
+import { BookOpen, PenSquare } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { Alert, Button, Field, Input, Logo, cx } from "../components/ui";
+import { errMsg } from "../utils/format";
+
+export const defaultRouteFor = (role) => (role === "instructor" ? "/instructor" : role === "admin" ? "/admin" : "/dashboard");
+
+export function RoleToggle({ role, setRole }) {
+  const opts = [["learner", BookOpen, "I want to learn"], ["instructor", PenSquare, "I want to teach"]];
+  return (
+    <div className="mt-5 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1" role="radiogroup" aria-label="Account type">
+      {opts.map(([id, Icon, label]) => (
+        <button key={id} type="button" role="radio" aria-checked={role === id} onClick={() => setRole(id)}
+          className={cx("flex items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-semibold transition", role === id ? "bg-white text-brand-700 shadow-sm" : "text-ink-soft hover:text-ink")}>
+          <Icon size={15} /> {label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [role, setRole] = useState("learner");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const handleSubmit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    if (!email || !password) {
-      setError("Enter both an email and a password to continue.");
-      return;
+    setError("");
+    setBusy(true);
+    try {
+      const u = await login(email.trim(), password);
+      const required = location.state?.requiredRole;
+      const from = location.state?.from;
+      navigate(from && (!required || required === u.role) ? from : defaultRouteFor(u.role), { replace: true });
+    } catch (err) {
+      setError(errMsg(err, "Unable to log in. Please check your credentials."));
+    } finally {
+      setBusy(false);
     }
-    const displayName = name || email.split("@")[0].replace(/[._]/g, " ");
-    login(titleCase(displayName), role);
-    const redirectTo = location.state?.from || (role === "instructor" ? "/instructor" : "/dashboard");
-    navigate(redirectTo, { replace: true });
   };
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-md flex-col justify-center px-5 py-16">
-      <Link to="/" className="mx-auto mb-8 flex items-center gap-2">
-        <span className="flex h-9 w-9 items-center justify-center rounded-md bg-indigo-600 text-white">
-          <GraduationCap size={18} />
-        </span>
-        <span className="font-display text-xl font-semibold text-ink">UpSkillr</span>
-      </Link>
+    <div className="mx-auto flex min-h-[calc(100vh-68px)] max-w-md flex-col justify-center px-5 py-14">
+      <Link to="/" className="mx-auto mb-8" aria-label="UpSkillr home"><Logo size={40} /></Link>
+      <div className="card p-8 shadow-raised">
+        <h1 className="text-2xl">Welcome back</h1>
+        <p className="mt-1.5 text-sm text-ink-soft">Log in to pick up your courses where you left off.</p>
+        {location.state?.enforceRole && <Alert tone="info" className="mt-5">Log in with a learner account to enrol in this course.</Alert>}
 
-      <div className="rounded-2xl border border-ink/10 bg-canvas-raised p-7 shadow-card">
-        <h1 className="font-display text-2xl font-medium text-ink">Welcome back</h1>
-        <p className="mt-1 text-sm text-ink-faint">Log in to pick up your courses where you left off.</p>
-
-        <RoleToggle role={role} setRole={setRole} />
-
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          <Field label="Full name" value={name} onChange={setName} placeholder="Kira Sharma" type="text" />
-          <Field label="Email" value={email} onChange={setEmail} placeholder="you@example.com" type="email" required />
-          <Field label="Password" value={password} onChange={setPassword} placeholder="••••••••" type="password" required />
-
-          {error && <p className="text-sm text-clay-500">{error}</p>}
-
-          <button
-            type="submit"
-            className="w-full rounded-lg bg-indigo-600 py-2.5 text-sm font-medium text-white transition hover:bg-indigo-700"
-          >
-            Log in as {role === "instructor" ? "Instructor" : "Learner"}
-          </button>
+        <form onSubmit={submit} className="mt-6 space-y-4">
+          <Field label="Email address"><Input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@yourmail.com" /></Field>
+          <Field label="Password"><Input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter your password" /></Field>
+          {error && <Alert tone="error">{error}</Alert>}
+          <Button type="submit" loading={busy} className="w-full">Log in</Button>
         </form>
 
-        <p className="mt-5 text-center text-sm text-ink-faint">
-          No account yet?{" "}
-          <Link to="/register" className="font-medium text-indigo-600 hover:text-indigo-700">
-            Create one
-          </Link>
+        <p className="mt-6 text-center text-sm text-ink-soft">
+          New to UpSkillr?{" "}
+          <Link to="/register" state={location.state} className="font-semibold text-brand-700 hover:underline">Create an account</Link>
         </p>
       </div>
-
-      <p className="mt-6 text-center text-xs text-ink-faint">
-        Prototype build — any email/password combination signs you in as the selected role.
-      </p>
     </div>
   );
-}
-
-export function RoleToggle({ role, setRole }) {
-  return (
-    <div className="mt-5 grid grid-cols-2 gap-2 rounded-lg bg-canvas-sunken p-1">
-      <button
-        type="button"
-        onClick={() => setRole("learner")}
-        className={`flex items-center justify-center gap-1.5 rounded-md py-2 text-sm font-medium transition ${
-          role === "learner" ? "bg-canvas-raised text-indigo-600 shadow-sm" : "text-ink-faint hover:text-ink"
-        }`}
-      >
-        <BookOpen size={14} /> Learner
-      </button>
-      <button
-        type="button"
-        onClick={() => setRole("instructor")}
-        className={`flex items-center justify-center gap-1.5 rounded-md py-2 text-sm font-medium transition ${
-          role === "instructor" ? "bg-canvas-raised text-indigo-600 shadow-sm" : "text-ink-faint hover:text-ink"
-        }`}
-      >
-        <PenSquare size={14} /> Instructor
-      </button>
-    </div>
-  );
-}
-
-export function Field({ label, value, onChange, type = "text", placeholder, required }) {
-  return (
-    <label className="block">
-      <span className="mb-1.5 block text-sm font-medium text-ink">{label}</span>
-      <input
-        type={type}
-        value={value}
-        required={required}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="w-full rounded-lg border border-ink/15 bg-canvas-raised px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint focus:border-indigo-400"
-      />
-    </label>
-  );
-}
-
-function titleCase(s) {
-  return s.replace(/\w\S*/g, (t) => t[0].toUpperCase() + t.slice(1));
 }
