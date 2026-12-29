@@ -1,144 +1,122 @@
-import { Link } from "react-router-dom";
-import { PlusCircle, Users, Star, BookOpen, Pencil, Eye, FileClock } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { BookOpen, ClipboardCheck, Eye, EyeOff, GraduationCap, MessagesSquare, Pencil, PlusCircle, Star, Trash2, Users } from "lucide-react";
+import { courseApi, instructorApi } from "../services/api";
+import useFetch from "../hooks/useFetch";
 import { useAuth } from "../context/AuthContext";
-import { INSTRUCTORS } from "../data/mockData";
-import EmptyState from "../components/EmptyState";
+import { errMsg, formatDate, normalizeCourse } from "../utils/format";
+import CourseCover from "../components/CourseCover";
+import { useState } from "react";
+import { Alert, Avatar, Button, EmptyState, LinkButton, PageHeader, PageLoader, ProgressBar, StatCard, StatusBadge, Tabs } from "../components/ui";
 
-export default function InstructorDashboard() {
-  const { user, myCourses } = useAuth();
-
-  // Demo instructor profile — a real deployment scopes this to the logged-in instructor's own record.
-  const demoInstructor = INSTRUCTORS[0];
-  const demoCourses = demoInstructor.courseIds.length;
-
-  const published = myCourses.filter((c) => c.status === "published");
-  const drafts = myCourses.filter((c) => c.status !== "published");
-
-  const totalLearners = published.reduce((s, c) => s + (c.learners || 0), 0);
-
+function CourseRow({ c, onToggle, onDelete, busy }) {
   return (
-    <div className="mx-auto max-w-7xl px-5 py-10 lg:px-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="font-mono text-[11px] uppercase tracking-wide text-indigo-600">Instructor dashboard</p>
-          <h1 className="mt-1 font-display text-3xl font-medium text-ink">Hi {user?.name?.split(" ")[0]}, here's your teaching activity</h1>
+    <div className="card flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+      <CourseCover course={c} rounded="rounded-xl" className="w-full shrink-0 sm:w-44" />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h3 className="truncate text-lg">{c.title}</h3>
+          <StatusBadge tone={c.status === "published" ? "success" : "muted"}>{c.status === "published" ? "Published" : "Draft"}</StatusBadge>
         </div>
-        <Link
-          to="/instructor/new"
-          className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700"
-        >
-          <PlusCircle size={16} /> New course
-        </Link>
+        <p className="mt-1 text-sm text-ink-soft">{c.category} · {c.level} · {c.lessonsCount} {c.lessonsCount === 1 ? "lecture" : "lectures"} · {c.duration}</p>
+        <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-faint">
+          <span className="inline-flex items-center gap-1"><Users size={13} />{c.learners.toLocaleString()} learners</span>
+          <span className="inline-flex items-center gap-1"><Star size={13} />{c.rating ? c.rating.toFixed(1) : "No ratings"}</span>
+          <span>Updated {formatDate(c.updated)}</span>
+        </p>
       </div>
-
-      <div className="mt-8 grid gap-4 sm:grid-cols-3">
-        <Stat icon={BookOpen} label="Published courses" value={demoCourses + published.length} tone="indigo" />
-        <Stat icon={Users} label="Total learners" value={(12925 + totalLearners).toLocaleString()} tone="marigold" />
-        <Stat icon={Star} label="Average rating" value="4.75" tone="moss" />
+      <div className="flex shrink-0 flex-wrap gap-2">
+        <LinkButton to={`/instructor/courses/${c.id}/edit`} size="sm"><Pencil size={14} /> Edit</LinkButton>
+        <Button size="sm" variant="secondary" disabled={busy} onClick={() => onToggle(c)}>{c.status === "published" ? <><EyeOff size={14} /> Unpublish</> : <><Eye size={14} /> Publish</>}</Button>
+        <Button size="sm" variant="danger" disabled={busy} onClick={() => onDelete(c)} aria-label={`Delete ${c.title}`}><Trash2 size={14} /></Button>
       </div>
-
-      <section className="mt-10">
-        <h2 className="mb-4 font-display text-xl font-medium text-ink">Your courses</h2>
-        <div className="overflow-hidden rounded-xl border border-ink/10 bg-canvas-raised">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-canvas-sunken text-xs uppercase tracking-wide text-ink-faint">
-              <tr>
-                <th className="px-5 py-3 font-medium">Course</th>
-                <th className="px-5 py-3 font-medium">Status</th>
-                <th className="px-5 py-3 font-medium">Learners</th>
-                <th className="px-5 py-3 font-medium">Rating</th>
-                <th className="px-5 py-3 font-medium text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-ink/10">
-              {demoInstructor.courseIds.map((cid) => (
-                <DemoRow key={cid} courseId={cid} />
-              ))}
-              {[...published, ...drafts].map((c) => (
-                <tr key={c.id}>
-                  <td className="px-5 py-4">
-                    <p className="font-medium text-ink">{c.title}</p>
-                    <p className="text-xs text-ink-faint">{c.category} · {c.level}</p>
-                  </td>
-                  <td className="px-5 py-4">
-                    <StatusBadge status={c.status} />
-                  </td>
-                  <td className="px-5 py-4 font-mono text-ink-soft">{c.learners || 0}</td>
-                  <td className="px-5 py-4 font-mono text-ink-soft">{c.rating ? c.rating.toFixed(1) : "—"}</td>
-                  <td className="px-5 py-4 text-right">
-                    <span className="inline-flex items-center gap-1 text-xs text-ink-faint">
-                      <Pencil size={13} /> Edit
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {myCourses.length === 0 && (
-          <p className="mt-3 text-xs text-ink-faint">
-            Rows above with real edit access are courses you create. Sample rows show how published courses with analytics will appear.
-          </p>
-        )}
-      </section>
     </div>
   );
 }
 
-function DemoRow({ courseId }) {
-  const course = { id: courseId };
-  const data = SAMPLE[courseId];
-  if (!data) return null;
-  return (
-    <tr>
-      <td className="px-5 py-4">
-        <p className="font-medium text-ink">{data.title}</p>
-        <p className="text-xs text-ink-faint">{data.category} · {data.level}</p>
-      </td>
-      <td className="px-5 py-4"><StatusBadge status="published" /></td>
-      <td className="px-5 py-4 font-mono text-ink-soft">{data.learners.toLocaleString()}</td>
-      <td className="px-5 py-4 font-mono text-ink-soft">{data.rating}</td>
-      <td className="px-5 py-4 text-right">
-        <Link to={`/courses/${data.slug}`} className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700">
-          <Eye size={13} /> View
-        </Link>
-      </td>
-    </tr>
-  );
-}
+export default function InstructorDashboard() {
+  const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") || "overview";
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
-// Lightweight lookup so the demo instructor row doesn't need a full data import cycle.
-const SAMPLE = {
-  "c-01": { title: "React for Production", category: "Web Development", level: "Intermediate", learners: 4821, rating: "4.8", slug: "react-for-production" },
-  "c-05": { title: "Advanced CSS & Layout Systems", category: "Web Development", level: "Intermediate", learners: 1980, rating: "4.5", slug: "advanced-css-and-layout-systems" },
-};
+  const courses = useFetch(async () => (await courseApi.mine()).map(normalizeCourse), []);
+  const overview = useFetch(() => instructorApi.overview(), []);
+  const students = useFetch(() => instructorApi.students(), [], { enabled: tab === "students" });
+  const list = courses.data || [];
+  const ov = overview.data;
 
-function StatusBadge({ status }) {
-  const map = {
-    published: "bg-moss-50 text-moss-600",
-    draft: "bg-marigold-50 text-marigold-600",
+  const toggle = async (c) => {
+    setBusy(true); setError("");
+    try { await courseApi.publish(c.id); await Promise.all([courses.reload(), overview.reload()]); }
+    catch (e) { setError(errMsg(e)); } finally { setBusy(false); }
   };
-  return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${map[status] || map.draft}`}>
-      {status === "published" ? <Eye size={11} /> : <FileClock size={11} />}
-      {status === "published" ? "Published" : "Draft"}
-    </span>
-  );
-}
+  const remove = async (c) => {
+    if (!window.confirm(`Delete “${c.title}”? Its lectures, doubts, submissions and enrollents will be permanently removed.`)) return;
+    setBusy(true); setError("");
+    try { await courseApi.remove(c.id); await Promise.all([courses.reload(), overview.reload()]); }
+    catch (e) { setError(errMsg(e)); } finally { setBusy(false); }
+  };
 
-function Stat({ icon: Icon, label, value, tone }) {
-  const toneClasses = {
-    indigo: "bg-indigo-50 text-indigo-600",
-    marigold: "bg-marigold-50 text-marigold-600",
-    moss: "bg-moss-50 text-moss-600",
-  }[tone];
+  const noCourses = <EmptyState icon={BookOpen} title="You haven't created a course yet" description="Create a course, upload your first lecture and publish when you're ready." action={<LinkButton to="/instructor/new"><PlusCircle size={16} /> Create course</LinkButton>} />;
+
   return (
-    <div className="rounded-xl border border-ink/10 bg-canvas-raised p-5">
-      <span className={`flex h-9 w-9 items-center justify-center rounded-lg ${toneClasses}`}>
-        <Icon size={17} />
-      </span>
-      <p className="mt-3 font-display text-2xl font-semibold text-ink">{value}</p>
-      <p className="text-xs text-ink-faint">{label}</p>
+    <div className="container-page py-10">
+      <PageHeader eyebrow="Instructor dashboard" title={`Hi ${user?.name?.split(" ")[0]}, here's your classroom`} description="Create courses, answer doubts live and review what your students submit."
+        actions={<LinkButton to="/instructor/new"><PlusCircle size={16} /> New course</LinkButton>} />
+
+      {!user.profileComplete && (
+        <Alert tone="info" className="mt-6">Add your headline, education and certificates so learners can trust who's teaching them. <Link to="/profile" className="font-semibold underline">Complete profile</Link></Alert>
+      )}
+      {error && <Alert tone="error" className="mt-6">{error}</Alert>}
+
+      <Tabs className="mt-8" value={tab} onChange={(t) => setParams(t === "overview" ? {} : { tab: t })} tabs={[{ id: "overview", label: "Overview" }, { id: "courses", label: "My courses", count: list.length }, { id: "students", label: "Students" }]} />
+
+      <div className="mt-8">
+        {tab === "overview" && (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <StatCard icon={BookOpen} label="Courses" value={ov?.courses ?? "–"} hint={ov ? `${ov.published} published` : ""} />
+              <StatCard icon={Users} label="Learners enrolled" value={ov ? ov.learners.toLocaleString() : "–"} tone="success" />
+              <StatCard icon={MessagesSquare} label="Open doubts" value={ov?.openDoubts ?? "–"} tone="warn" hint="Waiting for your reply" />
+              <StatCard icon={ClipboardCheck} label="To grade" value={ov?.pendingSubmissions ?? "–"} tone="rose" hint="Pending submissions" />
+            </div>
+            <div className="mt-6 grid gap-4 sm:grid-cols-2">
+              <Link to="/instructor/doubts" className="card flex items-center gap-4 p-5 transition hover:shadow-raised"><span className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent-50 text-accent-700"><MessagesSquare size={22} /></span><div><p className="font-bold">Doubts inbox</p><p className="text-sm text-ink-soft">See who asked what — live — and reply with files.</p></div></Link>
+              <Link to="/instructor/submissions" className="card flex items-center gap-4 p-5 transition hover:shadow-raised"><span className="flex h-12 w-12 items-center justify-center rounded-xl bg-rose-50 text-rose-600"><ClipboardCheck size={22} /></span><div><p className="font-bold">Submissions</p><p className="text-sm text-ink-soft">Review student work, grade it and leave feedback.</p></div></Link>
+            </div>
+            <section className="mt-10">
+              <h2 className="mb-4 text-xl">Your courses</h2>
+              {courses.loading ? <PageLoader /> : list.length === 0 ? noCourses : <div className="space-y-4">{list.slice(0, 3).map((c) => <CourseRow key={c.id} c={c} onToggle={toggle} onDelete={remove} busy={busy} />)}{list.length > 3 && <button onClick={() => setParams({ tab: "courses" })} className="text-sm font-semibold text-brand-700 hover:underline">View all {list.length} courses</button>}</div>}
+            </section>
+          </>
+        )}
+
+        {tab === "courses" && (courses.loading ? <PageLoader /> : list.length === 0 ? noCourses : <div className="space-y-4">{list.map((c) => <CourseRow key={c.id} c={c} onToggle={toggle} onDelete={remove} busy={busy} />)}</div>)}
+
+        {tab === "students" && (students.loading ? <PageLoader /> : !students.data?.length ? (
+          <EmptyState icon={GraduationCap} title="No students yet" description="Once learners enrol in your published courses, you'll see their progress here." />
+        ) : (
+          <div className="card overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[680px] text-left text-sm">
+                <thead><tr className="border-b border-line bg-slate-50/80 text-xs font-bold uppercase tracking-wider text-ink-faint"><th className="px-5 py-3.5">Student</th><th className="px-5 py-3.5">Course</th><th className="w-52 px-5 py-3.5">Progress</th><th className="px-5 py-3.5">Status</th><th className="px-5 py-3.5">Enrolled</th></tr></thead>
+                <tbody className="divide-y divide-line">
+                  {students.data.map((s) => (
+                    <tr key={s._id}>
+                      <td className="px-5 py-4"><div className="flex items-center gap-3"><Avatar name={s.learner?.name || "?"} src={s.learner?.profile?.avatarUrl} size={34} /><div><p className="font-semibold">{s.learner?.name || "Deleted user"}</p><p className="text-xs text-ink-faint">{s.learner?.profile?.headline || s.learner?.email}</p></div></div></td>
+                      <td className="px-5 py-4 text-ink-soft">{s.course?.title}</td>
+                      <td className="px-5 py-4"><div className="flex items-center gap-3"><ProgressBar className="flex-1" percent={s.percent} /><span className="w-10 text-right text-xs font-bold tabular-nums">{s.percent}%</span></div></td>
+                      <td className="px-5 py-4">{s.percent === 100 ? <StatusBadge tone="success">Completed</StatusBadge> : <StatusBadge tone="brand">In progress</StatusBadge>}</td>
+                      <td className="px-5 py-4 text-ink-faint">{formatDate(s.enrolledAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

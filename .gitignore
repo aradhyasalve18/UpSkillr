@@ -1,0 +1,27 @@
+# ───── Operating system ─────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ───── Editors / IDEs ─────
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+
+# ───── Secrets (never commit real credentials) ─────
+.env
+.env.*
+!.env.example
+
+# ───── Dependencies, builds and logs (also ignored per-package) ─────
+node_modules/
+dist/
+coverage/
+*.log
+
+# ───── Archives and scratch files ─────
+*.zip
+*.rar
+*.tgz

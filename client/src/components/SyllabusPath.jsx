@@ -1,60 +1,47 @@
-import { Check, PlayCircle, FileCheck2 } from "lucide-react";
+import { Check, FileCheck2, Lock, PlayCircle } from "lucide-react";
+import { cx } from "./ui";
 
 /**
- * Renders an ordered list of lessons as a threaded "syllabus path":
- * a vertical dashed line connecting node markers per lesson. This is the
- * platform's signature structural device — legitimate here because course
- * content genuinely is sequential (lessons run in a fixed order).
+ * Ordered lecture list with a connecting line: completed (green tick), current (blue ring), upcoming.
+ * `interactive` makes each row clickable (enrolled learners). Locked rows show a padlock.
  */
 export default function SyllabusPath({ lessons, completedLessonIds = [], currentLessonId, onSelect, interactive = false }) {
-  const firstIncompleteId = lessons.find((l) => !completedLessonIds.includes(l.id))?.id;
+  const firstIncomplete = lessons.find((l) => !completedLessonIds.includes(l.id))?.id;
 
   return (
     <ol>
-      {lessons.map((lesson) => {
+      {lessons.map((lesson, idx) => {
         const done = completedLessonIds.includes(lesson.id);
-        const isCurrent = currentLessonId ? currentLessonId === lesson.id : lesson.id === firstIncompleteId;
-        const state = done ? "done" : isCurrent ? "current" : "todo";
+        const current = (currentLessonId || firstIncomplete) === lesson.id;
+        const isQuiz = lesson.type === "assessment";
+        const Row = interactive ? "button" : "div";
+        const last = idx === lessons.length - 1;
 
         return (
-          <li key={lesson.id} className="path-line pb-6 pl-9 relative last:pb-0">
+          <li key={lesson.id} className="relative flex gap-3.5">
+            {!last && <span aria-hidden="true" className={cx("absolute left-[15px] top-9 h-[calc(100%-20px)] w-0.5 rounded", done ? "bg-success-500/40" : "bg-line")} />}
             <span
-              className={`absolute left-0 top-0.5 flex h-6 w-6 items-center justify-center rounded-full border-2 node-${state}`}
               aria-hidden="true"
-            >
-              {done ? (
-                <Check size={13} className="text-white" strokeWidth={3} />
-              ) : lesson.type === "assessment" ? (
-                <FileCheck2 size={12} className={isCurrent ? "text-white" : "text-ink-faint"} />
-              ) : (
-                <PlayCircle size={12} className={isCurrent ? "text-white" : "text-ink-faint"} />
+              className={cx(
+                "z-10 mt-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold transition",
+                done && "border-success-500 bg-success-500 text-white",
+                !done && current && "border-brand-600 bg-white text-brand-600 ring-4 ring-brand-500/15",
+                !done && !current && "border-line-strong bg-white text-ink-faint"
               )}
+            >
+              {done ? <Check size={15} strokeWidth={3} /> : isQuiz ? <FileCheck2 size={14} /> : interactive ? <PlayCircle size={15} /> : <Lock size={12} />}
             </span>
 
-            {interactive ? (
-              <button
-                type="button"
-                onClick={() => onSelect?.(lesson)}
-                className="group flex w-full items-start justify-between gap-3 rounded-lg -mt-0.5 px-2 py-1 text-left transition hover:bg-indigo-50"
-              >
-                <span>
-                  <span className="block text-[11px] font-mono uppercase tracking-wide text-ink-faint">
-                    {lesson.type === "assessment" ? "Assessment" : `Lesson ${lesson.order}`}
-                  </span>
-                  <span className={`block text-sm font-medium ${isCurrent ? "text-indigo-600" : "text-ink"}`}>
-                    {lesson.title}
-                  </span>
-                </span>
-                <span className="mt-3.5 shrink-0 font-mono text-xs text-ink-faint">{lesson.duration}</span>
-              </button>
-            ) : (
-              <div className="-mt-0.5 px-2 py-1">
-                <span className="block text-[11px] font-mono uppercase tracking-wide text-ink-faint">
-                  {lesson.type === "assessment" ? "Assessment" : `Lesson ${lesson.order}`}
-                </span>
-                <span className="block text-sm font-medium text-ink">{lesson.title}</span>
-              </div>
-            )}
+            <Row
+              {...(interactive ? { type: "button", onClick: () => onSelect?.(lesson), "aria-current": current ? "step" : undefined } : {})}
+              className={cx("mb-1 flex min-w-0 flex-1 items-start justify-between gap-3 rounded-xl px-3 py-2.5 text-left", interactive && "transition hover:bg-slate-50", current && interactive && "bg-brand-50/70")}
+            >
+              <span className="min-w-0">
+                <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-faint">{isQuiz ? "Assessment" : `Lecture ${lesson.order}`}</span>
+                <span className={cx("block text-sm font-semibold leading-snug", current && interactive ? "text-brand-700" : "text-ink")}>{lesson.title}</span>
+              </span>
+              <span className="mt-4 shrink-0 text-xs font-medium tabular-nums text-ink-faint">{lesson.duration}</span>
+            </Row>
           </li>
         );
       })}
